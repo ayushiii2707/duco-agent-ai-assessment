@@ -22,24 +22,34 @@ This file records **what** we build and **why**. The research behind every decis
 ## 2. Domain model (read this first)
 
 ### 2.1 India is the jurisdiction; IRDAI rules bind
-- **Choice of primary insurer.** IRDAI Master Circular on Health Insurance Business (IRDAI/HLT/CIR/PRO/84/5/2024, 29.05.2024), Ch. I ¶18(a): for indemnity policies "a policyholder can file for claim settlement as per his/her choice under any policy. The Insurer of that chosen policy shall be treated as the primary Insurer." If the chosen policy's cover is less than the admissible amount, the primary insurer coordinates the balance with the other insurers.
-- **Second insurer settles independently.** The standard "Multiple Policies" clause (IRDAI/HLT/REG/CIR/193/07/2020, cl. 10.8) has three parts:
-  - the policyholder may claim "amounts disallowed under any other policy… even if the sum insured is not exhausted";
-  - each insurer then "independently settle[s] the claim subject to the terms and conditions of this policy";
-  - total recovery can never exceed the actual expense.
-- **Timelines.** Cashless pre-authorization decision within **1 hour** (¶15(b)); final discharge authorization within **3 hours** (¶16(a)). Planned admissions must be notified **48 hours** before; reimbursement claims are filed **within 30 days** of discharge or completion of treatment; the second insurer accepts certified copies plus the first insurer's settlement advice.
-- **Regulations to cite:** the 2024 Master Circular. The IRDAI (Health Insurance) Regulations 2016 were repealed on 1 April 2024, so never cite them as current law.
+All quotes below were verified word for word against IRDAI's own PDFs on 2026-12-04.
+
+- **Choice of primary insurer** (binding). Master Circular on Health Insurance Business (IRDAI/HLT/CIR/PRO/84/5/2024, 29.05.2024), Ch. I ¶18(a):
+  > "A policyholder can file for claim settlement as per his/her choice under any policy. The Insurer of that chosen policy shall be treated as the primary Insurer. In case the available coverage under the said policy is less than the admissible claim amount, the primary Insurer shall seek the details of other available policies of the policyholder and shall coordinate with other Insurers to ensure settlement of the balance amount as per the policy conditions…"
+
+  The detailed provisions are in the Master Circular on Protection of Policyholders' Interests (IRDAI/PP&GR/CIR/MISC/117/9/2024, 05.09.2024), Sec. 1 Part B, "At the time of claim", item 5.
+- **How the second insurer pays.**
+  - *Regulation:* the balance is settled "as per the policy conditions" of the other insurer. We model this as `min(balance, that insurer's independent payable)`.
+  - *Contract (assumed):* claiming amounts the first insurer **disallowed** (its deductible or co-pay) while sum insured is still left is a policy-wording term, not a regulation. Our assumed schedules include a multiple-policies clause mirroring the former standard wording ("amounts disallowed under any other policy… even if the sum insured is not exhausted… independently settle", 2020 standardization circular cl. 10.8, **repealed 29.05.2024** by the 2024 Master Circular, Annexure-6).
+  - *Indemnity principle (our invariant):* total recovery never exceeds the expense.
+- **Timelines** (binding):
+  - cashless authorization decision "immediately but not more than one hour" (¶15(b));
+  - final discharge authorization "within three hours" (¶16(a)); if it's late, any "additional amount… charged by the hospital shall be borne by the insurer from shareholder's fund" (¶16(b));
+  - insurers and TPAs "shall collect the required documents from the Hospitals" (¶17(c));
+  - non-cashless claims are settled within 15 days of submission, and no claim may be "rejected or closed for want of documents or for delayed intimation" (Protection of Policyholders' Interests Master Circular, Part B).
+  - The old 48-hour intimation and 30-day filing windows came from the repealed 2020 circular. We use them only as **assumed policy terms**.
+- **Regulations to cite:** the two 2024 Master Circulars above, and the IRDAI (Insurance Products) Regulations 2024, which repealed the Health Insurance Regulations 2016 from 1 April 2024 (Reg 9(1)(d)). Never cite the 2016 Regulations or the 2020 circular as current law.
 - **No order-of-benefit hierarchy exists in India.** The US NAIC Model Regulation 120 rules (§6D, "the plan covering the person other than as a dependent is primary") appear only as a **labelled comparator** and as the default suggestion. The **birthday rule applies to dependent children only and never to spouses.**
 
 ### 2.2 Terms in the brief, mapped to our model
 
 | Term in the brief (US-flavoured) | What it means in our model |
 |---|---|
-| Primary / secondary plan | The insurer the policyholder **chooses** first (IRDAI ¶18a) / the insurer claimed for the balance (cl. 10.8) |
+| Primary / secondary plan | The insurer the policyholder **chooses** first / the insurer that settles the balance under its own policy conditions (both IRDAI ¶18(a)) |
 | Coinsurance | **Co-pay**: a percentage of the admissible amount borne by the insured |
 | Cross-plan deductibles | The second insurer covers amounts the first one *disallowed*, which includes the first plan's deductible and co-pay. Each plan applies **its own** deductible independently. Accumulators are never shared across plans (NAIC §7 also credits only the secondary's own deductible). |
 | Deductible rollover | **Accumulator carry-over within a policy year.** Claims are processed in date-of-service order, so deductible met by Priya's earlier PT claim reduces the family deductible left for Aarav's surgery under the same plan. (In US usage "rollover" can also mean carry-over into the next plan year; we state our definition in the output.) |
-| Pre-authorization | A cashless request per **planned admission** (IRDAI Part C form), not a per-code requirement. OPD physiotherapy is reimbursement-only and needs no pre-auth. |
+| Pre-authorization | A cashless request per **planned admission** (Part C request form), not a per-code requirement. Advance intimation (assumed: 48 h) is a policy term. OPD physiotherapy is reimbursement-only and needs no pre-auth. |
 
 ### 2.3 Settlement arithmetic (each plan, each claim)
 ```
@@ -52,7 +62,7 @@ billed
  → capped by sum insured (floater) or OPD wallet remaining   = independent payable
 ```
 - **First insurer pays** its independent payable.
-- **Second insurer pays** `min(unpaid balance, its independent payable)`. That is IRDAI cl. 10.8(2)/(4) and also matches NAIC §7.
+- **Second insurer pays** `min(unpaid balance, its independent payable)`. This follows IRDAI ¶18(a) ("balance… as per the policy conditions") plus our assumed multiple-policies clause, and it matches NAIC §7.
 - Both plans credit their own accumulators (deductible, sum insured, sub-limits, wallet) for the amounts they apply.
 - **Invariant:** sum of payer payments + member out-of-pocket == billed.
 
@@ -79,6 +89,8 @@ Served by the mock insurer API from `duco/insurers/plans/*.json`. Deductibles ar
 | Sub-limit: arthroscopic ligament reconstruction | none | ₹2,50,000 per event |
 | OPD physiotherapy | Covered under base cover: ₹20,000 per person per year; deductible and co-pay apply; draws from SI | OPD wallet ₹15,000 per family per year; no deductible, no co-pay; separate from SI |
 | Hospital network | Surgeon's hospital **is** in network (cashless available) | Not in network (reimbursement only) |
+| Multiple-policies clause | Covers amounts disallowed by another policy, even if SI is not exhausted; settled independently under this policy's terms | Same |
+| Claim filing (assumed) | Intimate planned admission 48 h before; file reimbursement within 30 days | Same |
 | Policy year | 1 Apr 2026 – 31 Mar 2027 | 1 Apr 2026 – 31 Mar 2027 |
 
 The surgeon's estimate is a package rate with the room category within both caps, so no proportionate deduction applies. The engine still implements it, and a scenario variant exercises it.
@@ -93,7 +105,7 @@ The surgeon's estimate is a package rate with the room category within both caps
 - Plan B independent payable: wallet = **₹15,000**
 - Either order: insurers pay 24,000 → **Priya pays ₹6,000**
 - Rollover: Plan A's family deductible now has ₹5,000 left; Plan A's SI has ₹4,91,000 left; Plan B's wallet is used up.
-- Reimbursement deadline: **20 Dec 2026** (30 days from the last session). The agent flags this as urgent.
+- File by **20 Dec 2026**, the assumed 30-day policy window from the last session. The agent flags this as time-sensitive, and also notes that IRDAI bars rejecting a claim for delayed intimation alone.
 
 **Claim 2: Aarav's surgery** (₹4,50,000 planned inpatient: CPT 29888 ₹3,50,000 + 29881 ₹1,00,000)
 - Plan A independent payable:
@@ -258,9 +270,10 @@ Feature branches only; Conventional Commits; small PRs with the template filled 
 ---
 
 ## 11. Sources (research notes, Dec 2026)
-- IRDAI Master Circular on Health Insurance Business, 29.05.2024: https://irdai.gov.in/document-detail?documentId=4942918
-- IRDAI Master Circular on Standardization of Health Insurance Products, 2020 (cl. 10.8 Multiple Policies; claim procedure; definitions): https://irdai.gov.in/documents/37343/366029/Master+Circular+on+Standardization+of+Health+Insurance+Products.pdf
-- IRDAI (Insurance Products) Regulations 2024, repealing the 2016 Regulations: https://www.mondaq.com/india/insurance-laws-and-products/1512658/irdai-insurance-products-regulations-2024
+- IRDAI Master Circular on Health Insurance Business, IRDAI/HLT/CIR/PRO/84/5/2024, 29.05.2024 (Ch. I ¶15–18; Ch. III ¶IV + Annexure-6 repeals): https://irdai.gov.in/document-detail?documentId=4942918
+- IRDAI Master Circular on Protection of Policyholders' Interests, IRDAI/PP&GR/CIR/MISC/117/9/2024, 05.09.2024 (Sec. 1 Part B, "At the time of claim"): https://irdai.gov.in/document-detail?documentId=5625747
+- IRDAI (Insurance Products) Regulations 2024, Gazette No. 206, 22.03.2024 (Reg 1(2), Reg 9(1)(d) repeals the 2016 Regulations): https://irdai.gov.in/document-detail?documentId=4590475
+- *Historical only:* Master Circular on Standardization of Health Insurance Products, IRDAI/HLT/REG/CIR/193/07/2020 (cl. 10.8; repealed 29.05.2024): https://irdai.gov.in/documents/37343/366029/Master+Circular+on+Standardization+of+Health+Insurance+Products.pdf
 - IRDAI cashless request form, Part C (TPA copy): https://www.mediassisttpa.in/assets/claim-forms/cashless-claim-form.pdf
 - NAIC Coordination of Benefits Model Regulation MO-120 (§6D order, §7 secondary): https://content.naic.org/sites/default/files/model-law-120.pdf
 - NHCX FHIR profiles: https://www.nrces.in/ndhm/fhir/r4/hcx-profile.html · FHIR R4 Claim: https://hl7.org/fhir/R4/claim-definitions.html
@@ -279,4 +292,4 @@ Feature branches only; Conventional Commits; small PRs with the template filled 
 - the ICD-10-PCS codes for the procedures;
 - the year the contribution clause was abolished;
 - NHCX pre-auth production status;
-- whether anything after 29.05.2024 supersedes the Master Circular text.
+- whether any circular issued after Sept 2024 amends these Master Circulars. None was found, but IRDAI's circular list could not be fetched automatically, so check it by hand before submission (filter: Department = Health, from 29.05.2024).
