@@ -102,6 +102,30 @@ EST_LINES = [
     ),
 ]
 
+
+@dataclass(frozen=True)
+class RoomOption:
+    """One bed-category column of the bill estimate; amounts follow EST_LINES' order."""
+
+    name: str
+    bed_rupees: int
+    line_rupees: tuple[int, ...]
+
+    @property
+    def total_rupees(self) -> int:
+        return sum(self.line_rupees)
+
+
+# Indian bill estimates price every bed category side by side; the patient's choice is
+# marked by hand. Single (₹4,500/day) is over Plan B's ₹3,000/day room-rent cap, so reading
+# the wrong column would wrongly trigger a proportionate deduction.
+EST_OPTIONS = [
+    RoomOption("Standard (3-bed)", 1_800, (3_20_000, 90_000)),
+    RoomOption("Twin sharing", 2_500, (3_50_000, 1_00_000)),
+    RoomOption("Single", 4_500, (3_90_000, 1_10_000)),
+]
+EST_CHOSEN = "Twin sharing"
+
 MRI_FINDINGS = {
     "acl": "Complete tear of the anterior cruciate ligament in its mid-substance, with "
     "discontinuity of fibres and a lax, wavy residual stump.",
@@ -290,58 +314,213 @@ def render_pt_invoice() -> Image.Image:
     return page.image
 
 
+def _cell(page: Page, box, text: str, size=19, weight="Regular", align="c", fill=INK) -> None:
+    """Text inside a grid cell: centred (c) or left (l), one or more lines."""
+    x0, y0, x1, y1 = box
+    lines = text.split("\n")
+    step = size + 6
+    y = (y0 + y1) / 2 - step * (len(lines) - 1) / 2
+    for line in lines:
+        if align == "c":
+            page.text(((x0 + x1) / 2, y), line, size, weight, fill, anchor="mm")
+        else:
+            page.text((x0 + 10, y), line, size, weight, fill, anchor="lm")
+        y += step
+
+
+def _seal(page: Page, centre, radius=58) -> None:
+    """A round accreditation seal, like the ones printed on hospital letterheads."""
+    cx, cy = centre
+    d = page.draw
+    d.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], outline="#8a6d1d", width=4)
+    d.ellipse(
+        [cx - radius + 12, cy - radius + 12, cx + radius - 12, cy + radius - 12],
+        outline="#8a6d1d",
+        width=2,
+    )
+    page.text((cx, cy - 12), "NABH", 22, "Bold", fill="#8a6d1d", anchor="mm")
+    page.text((cx, cy + 14), "ACCREDITED", 12, "SemiBold", fill="#8a6d1d", anchor="mm")
+
+
+def _logo(page: Page, xy) -> None:
+    """The hospital's mark: a cross inside a wave, in its blue."""
+    x, y = xy
+    blue = "#123d6b"
+    page.draw.rounded_rectangle([x, y, x + 90, y + 90], radius=18, outline=blue, width=5)
+    page.draw.rectangle([x + 36, y + 16, x + 54, y + 74], fill=blue)
+    page.draw.rectangle([x + 16, y + 36, x + 74, y + 54], fill=blue)
+    page.text((x + 45, y + 108), "SEAVIEW", 18, "Bold", fill=blue, anchor="mm")
+
+
 def render_estimate() -> Image.Image:
     page = Page()
-    page.text((80, 60), HOSPITAL, 38, "Bold", fill="#123d6b")
+    d = page.draw
+    _seal(page, (140, 110))
+    _logo(page, (1060, 50))
+    page.text((page.width // 2, 62), HOSPITAL.upper(), 30, "Bold", fill="#123d6b", anchor="ma")
     page.text(
-        (80, 116),
-        "Plot 7, Carter Road, Khar (W), Mumbai 400052  ·  NABH accredited  ·  +91 22 4567 0937",
-        19,
+        (page.width // 2, 106),
+        "Plot 7, Carter Road, Khar (W), Mumbai - 400 052",
+        20,
+        "Medium",
+        anchor="ma",
+    )
+    page.text(
+        (page.width // 2, 136),
+        "Tel: +91 22 4567 0937  ·  billing@seaview-ortho.example",
+        18,
         fill=GREY,
+        anchor="ma",
     )
-    page.rule(160, fill="#123d6b", width=4)
+    page.text((page.width // 2, 178), "BILL ESTIMATE", 26, "Bold", anchor="ma")
+    d.line([(page.width // 2 - 100, 212), (page.width // 2 + 100, 212)], fill=INK, width=2)
+
+    left, label_x, right = 70, 400, page.width - 70
+    info = [
+        ("Date:", "24/11/2026"),
+        ("Estimate No:", "SOSH/EST/2026/0937"),
+        ("Patient Name:", "AARAV SEN"),
+        ("UHID/IP No:", "SOSH-221874"),
+        ("Age / Sex:", "35 / M"),
+        ("Doctor Name:", f"{SURGEON.upper()}, MS (ORTHO)"),
+        (
+            "Diagnosis:",
+            "Complete ACL tear with tear of posterior horn of medial\n"
+            "meniscus, right knee (MRI dated 12/11/2026)",
+        ),
+        (
+            "Surgery/Procedure:",
+            "ARTHROSCOPIC ACL RECONSTRUCTION (HAMSTRING AUTOGRAFT)\n"
+            "+ PARTIAL MEDIAL MENISCECTOMY, RIGHT KNEE",
+        ),
+        ("Date of Admission:", ""),
+        ("Mode of payment:", "INSURANCE / TPA (CASHLESS IF PRE-AUTHORISED)"),
+        ("Expected Duration of stay:", f"{EST_STAY_DAYS} DAYS (WARD); ICU NOT EXPECTED"),
+    ]
+    y = 240
+    for label, value in info:
+        h = 34 if "\n" not in value else 60
+        d.rectangle([left, y, label_x, y + h], outline=INK, width=2)
+        d.rectangle([label_x, y, right, y + h], outline=INK, width=2)
+        _cell(page, (left, y, label_x, y + h), label, 19, "SemiBold", align="l")
+        _cell(page, (label_x, y, right, y + h), value, 19, "Medium")
+        if label == "Date of Admission:":
+            page.hand(
+                (label_x + 250, y - 14),
+                f"{EST_PLANNED:%d/%m/%y}  ({EST_PLANNED:%a})",
+                44,
+                angle=1.5,
+            )
+        y += h
+
+    # Price grid: one column per bed category, plus remarks.
+    y += 22
+    cols = [left, 360, 565, 770, 975, right]
+    shade = "#dcdcdc"
+
+    def row(label, values, h=36, weight="Regular", fill_row=None, span=None, remark=""):
+        nonlocal y
+        if fill_row:
+            d.rectangle([left, y, right, y + h], fill=fill_row)
+        d.rectangle([cols[0], y, cols[1], y + h], outline=INK, width=2)
+        _cell(page, (cols[0], y, cols[1], y + h), label, 18, "SemiBold", align="l")
+        if span is not None:
+            d.rectangle([cols[1], y, cols[4], y + h], outline=INK, width=2)
+            _cell(page, (cols[1], y, cols[4], y + h), span, 18, weight)
+        else:
+            for i, value in enumerate(values):
+                d.rectangle([cols[1 + i], y, cols[2 + i], y + h], outline=INK, width=2)
+                _cell(page, (cols[1 + i], y, cols[2 + i], y + h), value, 19, weight)
+        d.rectangle([cols[4], y, cols[5], y + h], outline=INK, width=2)
+        if remark:
+            _cell(page, (cols[4], y, cols[5], y + h), remark, 17, "SemiBold")
+        y += h
+
+    grid_top = y
+    row("Bed category", [o.name for o in EST_OPTIONS], weight="Bold", fill_row=shade)
+    row("Bed charges", [f"{o.bed_rupees}/- per day" for o in EST_OPTIONS])
+    row("Ward", [], span=f"{EST_STAY_DAYS} days bed charges included in the PKG")
+    row("ICU", [], span="SOS")
+    row("IP visits", [], span="Consultant visits included in the PKG")
+    grid_labels = [
+        "ACL reconstruction\nPKG (surgeon, OT,\nanaesthesia)",
+        "Partial medial\nmeniscectomy\n(same sitting)",
+    ]
+    for n, name in enumerate(grid_labels):
+        row(name, [_inr(o.line_rupees[n]) for o in EST_OPTIONS], h=74)
+    row("Implants", [], span="Included in the PKG (fixation devices)")
+    row(
+        "Investigations",
+        [],
+        h=56,
+        remark="APPROX",
+        span="Routine pre-op included; high-end investigations,\n"
+        "medicines & consumables charged at actuals",
+    )
+    row("Physiotherapy", [], span="As per actual")
+    row(
+        "Total",
+        [_inr(o.total_rupees) for o in EST_OPTIONS],
+        h=44,
+        weight="Bold",
+        fill_row=shade,
+        remark="APPROX",
+    )
+    d.rectangle([left, y, right, y + 44], outline=INK, width=2)
     page.text(
-        (page.width // 2, 196), "ESTIMATE OF EXPENSES - PLANNED SURGERY", 28, "Bold", anchor="ma"
+        (page.width // 2, y + 22),
+        "5% GST WILL BE ADDED ON ROOM RENT 5000/- PER DAY & ABOVE",
+        21,
+        "Bold",
+        anchor="mm",
     )
-    page.text((80, 260), "Estimate No: SOSH/EST/2026/0937", 21)
-    page.text((page.width - 80, 260), "Date: 24/11/2026", 21, anchor="ra")
-    rows = [
-        ("Patient", "Aarav Sen          UHID: SOSH-221874"),
-        ("Age / Sex", "35 / M"),
-        ("Consultant", f"{SURGEON}, MS (Ortho), Sports Injury & Arthroscopy"),
-        ("Diagnosis", "Complete ACL tear with tear of posterior horn of medial meniscus,"),
-        ("", "right knee (MRI dated 12/11/2026)"),
-        ("Proposed procedure", "Arthroscopic ACL reconstruction with partial medial"),
-        ("", "meniscectomy, right knee"),
-        ("Planned admission", ""),
-        ("Expected stay", f"{EST_STAY_DAYS} days"),
-        ("Room category", EST_ROOM),
+    grid_bottom = y
+    y += 44
+
+    # The billing desk's pen marks: the chosen column ringed, a tick, a bracket, the amount.
+    chosen = next(i for i, o in enumerate(EST_OPTIONS) if o.name == EST_CHOSEN)
+    cx0, cx1 = cols[1 + chosen], cols[2 + chosen]
+    ring = Image.new("RGBA", page.image.size, (0, 0, 0, 0))
+    rd = ImageDraw.Draw(ring)
+    rd.ellipse([cx0 + 6, grid_top - 8, cx1 - 6, grid_top + 44], outline=BLUE_INK, width=4)
+    rd.ellipse([cx0 + 2, grid_bottom - 50, cx1 - 2, grid_bottom + 6], outline=BLUE_INK, width=4)
+    rd.line(
+        [
+            (right + 12, grid_top + 300),
+            (right + 34, grid_top + 330),
+            (right + 34, grid_bottom - 60),
+            (right + 12, grid_bottom - 30),
+        ],
+        fill=BLUE_INK,
+        width=3,
+    )
+    tick = [(cx1 - 34, grid_top + 2), (cx1 - 22, grid_top + 18), (cx1 + 4, grid_top - 22)]
+    rd.line(tick, fill=BLUE_INK, width=5, joint="curve")
+    page.image.paste(ring, (0, 0), ring)
+
+    page.hand((80, y + 14), "Twin opted - Rs. Four Lakh Fifty Thousand only", 42, angle=-1.5)
+    terms = [
+        "1. This is an estimate; the final bill may vary with clinical course and length of stay.",
+        "2. Cashless treatment is subject to insurer / TPA pre-authorisation.",
+        "3. Estimate valid for 30 days from the date above.",
     ]
-    y = 312
-    for label, value in rows:
-        page.text((80, y), label, 21, fill=GREY)
-        page.text((400, y), value, 21, "Medium")
-        if label == "Planned admission":
-            page.hand((394, y - 14), f"{EST_PLANNED:%d/%m/%y}  ({EST_PLANNED:%a})", 46, angle=1.5)
-            y += 22
-        y += 40
-    y = _table(page, y + 24, EST_LINES, show_dates=False)
-    page.text((80, y), "Amount in words: Rupees Four Lakh Fifty Thousand only", 21, "Medium")
-    notes = [
-        "1. This is an estimate; the final bill may vary with clinical course.",
-        "2. Extra stay, room upgrade and non-payable consumables are charged separately.",
-        "3. Cashless treatment is subject to insurer / TPA pre-authorization.",
-        "4. Estimate valid for 30 days from the date above.",
-    ]
-    y += 60
-    page.text((80, y), "Terms", 22, "SemiBold")
-    for note in notes:
-        y += 36
-        page.text((80, y), note, 19, fill=GREY)
-    page.hand((90, y + 70), "Pt has 2 policies - send pre-auth to both", 46, angle=-2)
-    page.hand((90, y + 140), "Pre-op: CBC, ECG, PAC on 13/12", 42, angle=-1)
-    page.hand((860, y + 150), "R. Mehta", 60, angle=5)
-    page.text((860, y + 235), f"{SURGEON}", 19, fill=GREY)
+    y += 86
+    for term in terms:
+        page.text((80, y), term, 17, fill=GREY)
+        y += 28
+    page.hand((90, y + 12), "Pt has 2 policies - send pre-auth to both", 42, angle=-2)
+    page.hand((90, y + 70), "Pre-op: CBC, ECG, PAC on 13/12", 38, angle=-1)
+    page.hand((880, y + 30), "R. Mehta", 58, angle=5)
+    page.text((890, y + 108), f"{SURGEON}", 18, fill=GREY)
+    page.rule(page.image.height - 70, x0=70, x1=right, fill=INK, width=1)
+    page.text(
+        (page.width // 2, page.image.height - 52),
+        "Regd. office: Seaview Healthcare Pvt. Ltd., Plot 7, Carter Road, Khar (W), Mumbai"
+        " 400052  ·  Fictional hospital for a test case",
+        14,
+        fill=GREY,
+        anchor="ma",
+    )
     return page.image
 
 

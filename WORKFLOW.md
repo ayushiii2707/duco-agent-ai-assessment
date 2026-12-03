@@ -153,6 +153,17 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Why:** Multi-modal reading is graded, and a reader that only ever sees a perfect scan proves little. The case's numbers stay exactly as the expected answers assume.
 
+### 19. Redrew the estimate to look like a real Indian hospital estimate
+**What:**
+- A real hospital bill estimate was shared as a reference (used for its layout only; none of its details were copied). Real estimates are bordered forms that price every bed category side by side, list what the package includes, mark extras "as per actual" and add a GST note.
+- The mock estimate now has that shape: standard, twin and single columns, with twin ringed and ticked by hand and its total written out in words. The case's numbers are unchanged.
+- The single room costs more per day than Plan B's room-rent cap, so reading the wrong column would change the answer. Tests pin that the marked column is the case and that the trap is real.
+- A plain OCR pass reads very few amounts from a bordered grid, so it can only be a weak extra signal; the vision reader has to do the work.
+
+**Why:** A reader that only meets one clean amount per line proves little. Picking the patient's column is what a claims assistant really has to get right.
+
+**Human call:** Use the three-column layout, with the twin column as the patient's choice.
+
 ---
 
 ## Quick revision: questions to be ready for
