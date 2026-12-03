@@ -73,7 +73,17 @@ class Fakes:
         return self.passages
 
 
-def _read(fields=FIELDS, findings=FINDINGS, cited=(ACL, MENISCUS, IMPRESSION_1, IMPRESSION_2)):
+# Identification lines as the cited reading quotes them: whole PDF lines, not field quotes.
+ID_LINES = (
+    "Aarav Sen Age / Sex: 35 / M",
+    "12/11/2026 Reported: 12/11/2026",
+    "MRI RIGHT KNEE (non-contrast), 3.0 T",
+    "Twisting injury to the right knee while playing football on 08/11/2026.",
+)
+CITED = (*ID_LINES, ACL, MENISCUS, IMPRESSION_1, IMPRESSION_2)
+
+
+def _read(fields=FIELDS, findings=FINDINGS, cited=CITED):
     fakes = Fakes(DocumentReading(fields=list(fields), findings=list(findings)), cited)
     return pdf.read_mri(DOC, structured=fakes.structured, cited=fakes.cited), fakes
 
@@ -117,7 +127,7 @@ def test_a_missing_required_field_is_an_error():
 
 
 def test_a_finding_the_cited_reading_missed_goes_to_review():
-    result, _ = _read(cited=(ACL, IMPRESSION_1, IMPRESSION_2))
+    result, _ = _read(cited=(*ID_LINES, ACL, IMPRESSION_1, IMPRESSION_2))
     assert _checks(result) == {("second_reading", Severity.WARNING)}
     assert not result.extraction.passes_agree
     assert result.extraction.findings[1].confidence == pytest.approx(0.6)
@@ -127,3 +137,23 @@ def test_a_finding_the_structured_reading_missed_goes_to_review():
     result, _ = _read(findings=FINDINGS[:3])
     assert _checks(result) == {("missed_finding", Severity.WARNING)}
     assert not result.extraction.passes_agree
+
+
+def test_a_field_is_not_corroborated_by_its_own_quote():
+    result, _ = _read(cited=(ACL, MENISCUS, IMPRESSION_1, IMPRESSION_2))
+    fields = result.extraction.fields
+    assert fields["patient_name"].confidence == pytest.approx(0.6)
+    assert fields["injury_mechanism"].confidence == pytest.approx(0.6)
+    assert fields["laterality"].confidence == 1.0  # the impression says "right knee"
+    assert result.extraction.confidence == pytest.approx(0.6)
+
+
+def test_context_lines_are_not_reported_as_missed_findings():
+    result, _ = _read()
+    assert "missed_finding" not in {i.check for i in result.issues}
+
+
+def test_the_cited_reading_is_asked_for_the_identification_lines():
+    _, fakes = _read()
+    prompt = fakes.calls["cited"]["content"][1]["text"]
+    assert "patient's name" in prompt and "clinical history" in prompt
