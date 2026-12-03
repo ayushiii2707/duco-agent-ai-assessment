@@ -117,6 +117,17 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Why:** Grounded evidence and two-pass agreement are more trustworthy than the AI rating its own confidence, and the task plan decides which parts of the agent run.
 
+### 15. Built the settlement engine test-first
+**What:**
+- Plain code settles each claim in the IRDAI order: what is admissible, then the deductible, then the co-pay, then the cover limit. The second insurer pays the smaller of the balance and its own share.
+- Claims run in date order, and each insurer tracks only its own deductible and cover used, so a deductible met on the first claim carries into the second.
+- After every settlement a checker confirms the money adds up, no insurer pays past its own limit, and nothing goes negative. Any failure becomes an issue the agent can route.
+- The engine tries every insurer order for both claims and ranks them by out-of-pocket, then cash paid upfront, then cover left for the rest of the year.
+
+**Why:** Money is graded on exactness, so no AI touches the numbers. The hand-computed expected answers, written before the engine, now pass against it.
+
+**Human call:** Three readings of the mock policy terms were confirmed: Plan A's outpatient limit caps what is admissible, Plan B's wallet applies at the final cap, and Plan B as second insurer counts its full deductible as met.
+
 ---
 
 ## Quick revision: questions to be ready for
@@ -130,4 +141,5 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How do you know the trace is trustworthy?** Each event's hash covers the previous event's hash, so editing or deleting a line breaks the chain.
 - **How do you know the mock documents are consistent?** One content spec generates them, and tests compare it with the sample case data that the expected answers are built on.
 - **How do you know an extracted fact is real?** Its quote must appear in the document text, its page comes from the document, and an independent second reading must find it too, or a person checks it.
+- **If out-of-pocket is the same either way, how do you pick the order?** Ties break on cash paid upfront (cashless at a network hospital), then on how much cover each family keeps for the rest of the year.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
