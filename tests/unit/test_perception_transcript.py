@@ -94,3 +94,41 @@ def test_an_invented_fact_quote_is_an_error():
     result = transcript.read_transcript(DOC, structured=_fake(facts=facts))
     assert _checks(result) == {("evidence_quote", Severity.ERROR)}
     assert result.extraction.fields["mri_date"].confidence == 0.0
+
+
+def test_one_reading_of_a_fact_is_verified_but_never_corroborated():
+    facts = DocumentReading(
+        fields=[
+            QuotedField(
+                name="planned_admission",
+                value="the 15th of December",
+                evidence_quote="the admission is planned for the 15th of December",
+            )
+        ]
+    )
+    result = transcript.read_transcript(DOC, structured=_fake(facts=facts))
+    assert result.extraction.fields["planned_admission"].confidence == 0.6
+
+
+def test_a_bare_how_much_is_not_a_request_for_out_of_pocket(tmp_path):
+    text = (REPO_ROOT / DOC.path).read_text()
+    text = text.replace("total kitna lagega", "kya hoga").replace(
+        "exactly how much we will pay from our own pocket, in rupees", "the claim status"
+    )
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / DOC.path).write_text(text)
+    plan = FULL_PLAN.model_copy(
+        update={"intents": [i for i in Intent if i is not Intent.OUT_OF_POCKET]}
+    )
+    result = transcript.read_transcript(DOC, root=tmp_path, structured=_fake(plan=plan))
+    assert "how much" in text  # still said, about upfront cash
+    assert _checks(result) == set()
+
+
+def test_passes_agree_reflects_the_plan_check_not_fact_quotes():
+    facts = DocumentReading(
+        fields=[QuotedField(name="mri_date", value="10 Nov", evidence_quote="not in transcript")]
+    )
+    result = transcript.read_transcript(DOC, structured=_fake(facts=facts))
+    assert result.extraction.passes_agree
+    assert _checks(result) == {("evidence_quote", Severity.ERROR)}
