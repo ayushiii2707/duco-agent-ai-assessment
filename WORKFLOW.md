@@ -145,6 +145,14 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Why:** The agent needs real failures to show its retry, query and human-review paths, and the graders need to see the same run twice. Tests run the whole golden case through the insurers with no network.
 
+### 18. Made the surgeon's estimate look like a real phone photo
+**What:**
+- The estimate photo was a flat, evenly lit page, so the image reader had nothing real to correct. It is now a folded, slightly curled page on a wooden desk, with a coffee ring, a pen, a thumb pinning the corner, lens bowing, room light and an arm's shadow.
+- The first version came out washed out: pale ink and a white thumb. Measuring each step showed two library effects were brightening and draining colour from the whole picture, so they were replaced with simple ones that only darken, like real shadows do.
+- Only the estimate image changed. The other three inputs regenerate identically, and a plain OCR pass still reads every amount.
+
+**Why:** Multi-modal reading is graded, and a reader that only ever sees a perfect scan proves little. The case's numbers stay exactly as the expected answers assume.
+
 ---
 
 ## Quick revision: questions to be ready for
