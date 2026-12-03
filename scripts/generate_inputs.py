@@ -23,7 +23,6 @@ from augraphy import (
     InkBleed,
     Jpeg,
     NoiseTexturize,
-    ShadowCast,
     SubtleNoise,
 )
 from PIL import Image, ImageDraw, ImageFont
@@ -463,20 +462,34 @@ def _pen(canvas: np.ndarray, centre=(1585, 1500), length=640, angle=8.0) -> np.n
     return (layer * mask + shadowed * (1 - mask)).astype(np.uint8)
 
 
-def _thumb(canvas: np.ndarray, centre, axes, angle) -> np.ndarray:
-    """The holder's thumb pinning the bottom edge, as in most phone photos of a document."""
+def _thumb(canvas: np.ndarray, base, tip, radius: float = 64) -> np.ndarray:
+    """The holder's thumb reaching in from the bottom of the frame to pin the page corner,
+    as in most phone photos of a document: a shaded capsule with a nail and a soft shadow."""
     h, w = canvas.shape[:2]
-    mask = np.zeros((h, w), np.float32)
-    cv2.ellipse(mask, centre, axes, angle, 0, 360, 1.0, -1)
-    mask = cv2.GaussianBlur(mask, (21, 21), 0)
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
-    light = np.clip(1.15 - np.hypot(xs - centre[0] + 40, ys - centre[1] + 60) / 260, 0.6, 1.1)
-    skin = np.array([206, 152, 122], np.float32) * light[..., None]
+    b, t = np.array(base, np.float32), np.array(tip, np.float32)
+    axis = (t - b) / np.linalg.norm(t - b)
+    along = np.clip((xs - b[0]) * axis[0] + (ys - b[1]) * axis[1], 0, np.linalg.norm(t - b))
+    across = (xs - b[0]) * -axis[1] + (ys - b[1]) * axis[0]
+    dist = np.hypot(xs - (b[0] + along * axis[0]), ys - (b[1] + along * axis[1]))
+    mask = cv2.GaussianBlur((dist < radius).astype(np.float32), (0, 0), 2.5)
+
+    shadow = cv2.GaussianBlur(np.roll(mask, (22, 26), (0, 1)), (0, 0), 18)
+    canvas = canvas * (1 - 0.45 * shadow[..., None])
+
+    # Cylinder shading across the thumb, lit from the upper left.
+    t_norm = np.clip(across / radius, -1, 1)
+    light = 0.62 + 0.38 * np.sqrt(1 - t_norm**2) - 0.08 * t_norm
+    skin = np.array([196, 138, 106], np.float32) * light[..., None]
+
     nail = np.zeros((h, w), np.float32)
-    cv2.ellipse(nail, (centre[0] + 30, centre[1] - 95), (38, 46), angle, 0, 360, 1.0, -1)
-    nail = cv2.GaussianBlur(nail, (9, 9), 0)[..., None]
-    skin = skin * (1 - nail) + np.array([232, 196, 182], np.float32) * nail
-    return (skin * mask[..., None] + canvas * (1 - mask[..., None])).astype(np.uint8)
+    centre = t - axis * radius * 0.55
+    angle = float(np.degrees(np.arctan2(axis[1], axis[0])))
+    cv2.ellipse(nail, centre.astype(int).tolist(), (38, 30), angle, 0, 360, 1.0, -1)
+    nail = cv2.GaussianBlur(nail, (0, 0), 2.0)[..., None]
+    nail_colour = np.array([214, 168, 150], np.float32) * light[..., None]
+    skin = skin * (1 - nail) + nail_colour * nail
+    return np.clip(skin * mask[..., None] + canvas * (1 - mask[..., None]), 0, 255).astype(np.uint8)
 
 
 def _paper(doc: np.ndarray, rng: np.random.Generator) -> np.ndarray:
@@ -527,6 +540,34 @@ def _camera(photo: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return np.clip(warm + luma_noise + chroma_noise, 0, 255).astype(np.uint8)
 
 
+def _cast_shadow(photo: np.ndarray, rng: np.random.Generator, strength: float = 0.32):
+    """The photographer's arm shading the left of the frame. Multiplicative like the room
+    light; Augraphy's ShadowCast and Jpeg wash colour out (skin turned grey-white)."""
+    h, w = photo.shape[:2]
+    top, bottom = rng.uniform(0.15, 0.25) * h, rng.uniform(0.75, 0.9) * h
+    reach = rng.uniform(0.3, 0.4) * w
+    poly = np.array(
+        [
+            [0, top],
+            [reach * 0.7, top + 0.1 * h],
+            [reach, 0.55 * h],
+            [reach * 0.8, bottom],
+            [0, bottom],
+        ]
+    )
+    mask = np.zeros((h, w), np.float32)
+    cv2.fillPoly(mask, [poly.astype(np.int32)], 1.0)
+    mask = cv2.GaussianBlur(mask, (0, 0), 70)
+    return np.clip(photo * (1 - strength * mask)[..., None], 0, 255).astype(np.uint8)
+
+
+def _jpeg(photo: np.ndarray, quality: int) -> np.ndarray:
+    """A real JPEG round trip, as the phone camera saves it."""
+    ok, buf = cv2.imencode(".jpg", photo[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, quality])
+    assert ok
+    return cv2.imdecode(buf, cv2.IMREAD_COLOR)[..., ::-1].copy()
+
+
 def photograph(image: Image.Image, seed: int) -> Image.Image:
     """A phone photo of a folded paper estimate held on a desk, under room light."""
     rng = np.random.default_rng(seed)
@@ -546,28 +587,13 @@ def photograph(image: Image.Image, seed: int) -> Image.Image:
     canvas = _drop_shadow(canvas, page, size)
     canvas = _paste(canvas, doc, page, size)
     canvas = _pen(canvas)
-    canvas = _thumb(canvas, centre=(225, 2010), axes=(80, 135), angle=-24)
+    canvas = _thumb(canvas, base=(150, 2300), tip=(285, 1835))
     photo = _lens(canvas)
 
     photo = _room_light(photo, centre=(1150, 420), falloff=1100)
-    shadow = AugraphyPipeline(
-        post_phase=[
-            ShadowCast(
-                shadow_side="left",
-                shadow_vertices_range=(3, 5),
-                shadow_width_range=(0.35, 0.45),
-                shadow_height_range=(0.55, 0.75),
-                shadow_opacity_range=(0.3, 0.35),
-                shadow_iterations_range=(1, 1),
-                shadow_blur_kernel_range=(151, 201),
-            ),
-        ],
-        random_seed=seed,
-    )
-    photo = _augment(shadow, photo)
+    photo = _cast_shadow(photo, rng)
     photo = _camera(photo, rng)
-    out = AugraphyPipeline(post_phase=[Jpeg(quality_range=(74, 78))], random_seed=seed)
-    return Image.fromarray(_augment(out, photo))
+    return Image.fromarray(_jpeg(photo, quality=76))
 
 
 # --------------------------------------------------------------------------------------
