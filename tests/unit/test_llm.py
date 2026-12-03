@@ -1,7 +1,10 @@
 """The LLM gateway: cache, offline mode, refusals and content blocks. No network."""
 
+import json
 from types import SimpleNamespace
 
+import anthropic
+import httpx2
 import pytest
 from pydantic import BaseModel
 
@@ -25,11 +28,12 @@ class FakeMessages:
     create = parse
 
 
-def _response(stop_reason="end_turn", parsed=None, details=None):
+def _response(stop_reason="end_turn", text='{"value": "ok"}', details=None):
+    """What the API returns for a structured-output request: raw JSON in a text block."""
     return SimpleNamespace(
         stop_reason=stop_reason,
         stop_details=details,
-        parsed_output=parsed,
+        content=[SimpleNamespace(type="text", text=text, citations=None)],
         model="claude-sonnet-5-5",
         usage=SimpleNamespace(input_tokens=12, output_tokens=3),
         _request_id="req_test",
@@ -43,7 +47,7 @@ def gateway(monkeypatch, tmp_path):
     def configure(*, offline=False, response=None):
         settings = Settings(_env_file=None, offline=offline, llm_cache_dir=tmp_path)
         monkeypatch.setattr(llm, "get_settings", lambda: settings)
-        messages = FakeMessages(response or _response(parsed=Answer(value="ok")))
+        messages = FakeMessages(response or _response())
         monkeypatch.setattr(
             llm, "_client", lambda: SimpleNamespace(beta=SimpleNamespace(messages=messages))
         )
@@ -82,7 +86,8 @@ def test_request_uses_structured_output_and_refusal_fallback(gateway):
     messages = gateway()
     _ask()
     (call,) = messages.calls
-    assert call["output_format"] is Answer
+    assert call["output_config"]["format"]["type"] == "json_schema"
+    assert call["output_config"]["format"]["schema"]["properties"]["value"]["type"] == "string"
     assert call["model"] == "claude-sonnet-5-5"
     assert call["fallbacks"] == "default" and call["betas"] == [llm.FALLBACK_BETA]
     assert call["messages"] == [{"role": "user", "content": [{"type": "text", "text": "hello"}]}]
@@ -98,12 +103,41 @@ def test_refusal_raises_with_category_and_is_not_cached(gateway, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "response", [_response("max_tokens", parsed=Answer(value="x")), _response(parsed=None)]
+    ("response", "error"),
+    [
+        (_response("max_tokens", text='{"val'), llm.LLMError),
+        (_response(text='{"value": 7}'), llm.LLMError),
+        (_response(text="not json"), llm.LLMError),
+        (_response("refusal", text='{"va', details=None), llm.LLMRefusal),
+    ],
 )
-def test_truncated_or_unparsed_replies_raise(gateway, response):
+def test_partial_or_mismatched_replies_raise_typed_errors(gateway, tmp_path, response, error):
     gateway(response=response)
-    with pytest.raises(llm.LLMError):
+    with pytest.raises(error) as caught:
         _ask()
+    assert type(caught.value) is error  # never a bare pydantic ValidationError
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_api_failures_are_wrapped(gateway, monkeypatch):
+    messages = gateway()
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+
+    def fail(**kwargs):
+        raise anthropic.APIConnectionError(request=request)
+
+    monkeypatch.setattr(messages, "create", fail)
+    with pytest.raises(llm.LLMUnavailable) as caught:
+        _ask()
+    assert caught.value.status_code is None
+    assert isinstance(caught.value.__cause__, anthropic.APIConnectionError)
+
+
+def test_structured_rejects_citation_enabled_documents(gateway):
+    gateway()
+    pdf = llm.pdf_block(REPO_ROOT / "inputs" / "mri_report.pdf", citations=True)
+    with pytest.raises(ValueError, match="cited"):
+        llm.structured(system="s", content=[pdf], schema=Answer)
 
 
 def test_cache_key_covers_everything_that_changes_the_answer():
@@ -181,3 +215,53 @@ def test_a_reply_without_citations_is_an_error(gateway):
     gateway(response=_cited_response([_text("No citations here.")]))
     with pytest.raises(llm.LLMError):
         _cite()
+
+
+def _real_client(reply):
+    """The real SDK client over a mock transport: checks the wire request and response handling."""
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        seen["beta"] = request.headers.get("anthropic-beta")
+        return httpx2.Response(200, json=reply)
+
+    client = anthropic.Anthropic(
+        api_key="test",
+        http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
+    )
+    return client, seen
+
+
+def _wire_reply(stop_reason, text):
+    return {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": stop_reason,
+        "stop_sequence": None,
+        "usage": {"input_tokens": 10, "output_tokens": 5},
+    }
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "text", "outcome"),
+    [
+        ("end_turn", '{"value": "ok"}', Answer(value="ok")),
+        ("max_tokens", '{"value": "o', llm.LLMError),
+    ],
+)
+def test_real_sdk_request_and_reply_handling(gateway, monkeypatch, stop_reason, text, outcome):
+    gateway()
+    client, seen = _real_client(_wire_reply(stop_reason, text))
+    monkeypatch.setattr(llm, "_client", lambda: client)
+    if isinstance(outcome, BaseModel):
+        assert _ask() == outcome
+    else:
+        with pytest.raises(outcome):
+            _ask()
+    assert seen["body"]["output_config"]["format"]["type"] == "json_schema"
+    assert seen["body"]["fallbacks"] == "default"
+    assert llm.FALLBACK_BETA in seen["beta"]
