@@ -15,7 +15,7 @@ from pypdf import PdfReader
 from duco import llm
 from duco.config import REPO_ROOT
 from duco.graph.trace import note
-from duco.perception.reconcile import confidence, find_page, issue, overlaps
+from duco.perception.reconcile import confidence, find_page, issue, mentions, overlaps
 from duco.schemas import (
     DocumentExtraction,
     DocumentReading,
@@ -40,10 +40,13 @@ Leave line_items empty and total_text null.
 """
 CITE_SYSTEM = "You quote radiology reports precisely. Cite the report for every statement."
 CITE_PROMPT = (
-    "Quote every abnormal finding and every numbered impression item in this report, "
-    "one per sentence, citing the report for each. Do not summarise or add anything."
+    "Quote the lines that give the patient's name, the date of scan, the study and the "
+    "clinical history, then every abnormal finding and every numbered impression item in this "
+    "report, one per sentence, citing the report for each. Do not summarise or add anything."
 )
 REQUIRED_FIELDS = ("patient_name", "scan_date", "study", "laterality")
+CONTEXT_FIELDS = ("patient_name", "scan_date", "study", "injury_date", "injury_mechanism")
+"""Fields whose lines the cited reading quotes alongside the findings."""
 
 Structured = Callable[..., DocumentReading]
 Cited = Callable[..., list[llm.CitedPassage]]
@@ -105,13 +108,14 @@ def read_mri(
                     "copy the quote verbatim from the report",
                 )
             )
-        # A field the quote itself states is as good as a second reading.
+        # Only the independent cited reading can corroborate a value, never its own quote.
+        corroborated = any(mentions(text, item.value) for text in cited_texts)
         fields[item.name] = Extracted[str](
             value=item.value,
             evidence_quote=item.evidence_quote,
             source=doc.doc_id,
             page=page,
-            confidence=confidence(page is not None, overlaps(item.value, item.evidence_quote)),
+            confidence=confidence(page is not None, corroborated),
         )
     for name in REQUIRED_FIELDS:
         if name not in fields:
@@ -150,7 +154,11 @@ def read_mri(
         )
     if not findings:
         issues.append(issue("findings", f"{doc.doc_id}: no findings read", "list every finding"))
+    # Cited lines that state a context field corroborate it rather than add a finding.
+    context = [fields[name].value or "" for name in CONTEXT_FIELDS if name in fields]
     for text in cited_texts:
+        if any(mentions(text, value) for value in context):
+            continue
         if not any(overlaps(text, f.evidence_quote) for f in findings):
             issues.append(
                 issue(

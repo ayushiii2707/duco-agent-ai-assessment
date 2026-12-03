@@ -128,6 +128,14 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Human call:** Three readings of the mock policy terms were confirmed: Plan A's outpatient limit caps what is admissible, Plan B's wallet applies at the final cap, and Plan B as second insurer counts its full deductible as met.
 
+### 16. Stopped a reading from vouching for itself
+**What:**
+- A review of the MRI and transcript readers found that a value sitting inside its own quote counted as a second reading, so one pass could score full confidence.
+- Now only the separate cited reading can confirm an MRI field, and it is asked to quote the patient, scan, study and history lines too. Transcript facts are read once, so they top out at "quote verified".
+- Short passages like "right knee" no longer count as two readings agreeing, and a bare "how much" no longer counts as asking for out-of-pocket.
+
+**Why:** Confidence decides whether a person has to check a value, so it must come from independent evidence, never from the model agreeing with itself.
+
 ---
 
 ## Quick revision: questions to be ready for

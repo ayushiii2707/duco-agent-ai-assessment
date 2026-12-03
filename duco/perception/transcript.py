@@ -12,7 +12,7 @@ from pathlib import Path
 from duco import llm
 from duco.config import REPO_ROOT
 from duco.graph.trace import note
-from duco.perception.reconcile import confidence, find_page, issue, normalise, overlaps
+from duco.perception.reconcile import confidence, find_page, issue, normalise
 from duco.schemas import (
     DocumentExtraction,
     DocumentReading,
@@ -51,7 +51,7 @@ Leave line_items and findings empty and total_text null.
 # Words that show the user really asked for each output.
 INTENT_CUES: dict[Intent, tuple[str, ...]] = {
     Intent.PAYER_ORDER: ("which insurance", "which insurer", "claim first", "send it to first"),
-    Intent.OUT_OF_POCKET: ("own pocket", "out of pocket", "how much we will pay", "how much"),
+    Intent.OUT_OF_POCKET: ("own pocket", "out of pocket", "how much we will pay", "total kitna"),
     Intent.PREAUTH_LETTERS: ("pre-auth", "preauth"),
     Intent.COST_FLOW_VISUAL: ("picture", "chart", "diagram", "visual"),
     Intent.AUDIO_BRIEFING: ("audio", "listen", "voice summary"),
@@ -120,7 +120,8 @@ def read_transcript(
         ),
     ]
 
-    issues = _plan_issues(plan, text)
+    plan_issues = _plan_issues(plan, text)
+    issues = list(plan_issues)
     fields = {}
     for item in reading.fields:
         found = find_page(item.evidence_quote, [text]) is not None
@@ -136,13 +137,15 @@ def read_transcript(
             value=item.value,
             evidence_quote=item.evidence_quote,
             source=doc.doc_id,
-            confidence=confidence(found, overlaps(item.value, item.evidence_quote)),
+            # One reading of the facts: a verified quote is the most it can show.
+            confidence=confidence(found, corroborated=False),
         )
     extraction = DocumentExtraction(
         doc_id=doc.doc_id,
         kind=doc.kind,
         fields=fields,
-        passes_agree=not any(i.retryable for i in issues),
+        # The second reading of the transcript is the deterministic cue check on the plan.
+        passes_agree=not plan_issues,
         confidence=min((f.confidence for f in fields.values()), default=0.0),
     )
     errors = [i for i in issues if i.retryable]
