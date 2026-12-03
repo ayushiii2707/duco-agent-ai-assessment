@@ -93,3 +93,7 @@ def test_text_inputs_are_reproducible(generated):
     for kind in ("mri_report", "voice_transcript"):
         committed = REPO_ROOT / "inputs" / generated[kind].name
         assert committed.read_bytes() == generated[kind].read_bytes()
+
+
+def test_generation_leaves_no_augraphy_cache_behind(generated):
+    assert not (REPO_ROOT / "augraphy_cache").exists()
