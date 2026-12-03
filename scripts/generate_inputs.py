@@ -22,7 +22,6 @@ from augraphy import (
     AugraphyPipeline,
     InkBleed,
     Jpeg,
-    LightingGradient,
     NoiseTexturize,
     ShadowCast,
     SubtleNoise,
@@ -377,49 +376,198 @@ def scan(image: Image.Image, seed: int) -> Image.Image:
     return Image.fromarray(tilted)
 
 
+def _fold_and_curl(doc: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """A sheet folded in three to fit an envelope, then carried: creases, wrinkles, a curl."""
+    h, w = doc.shape[:2]
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    # The bottom-right corner lifts off the desk.
+    curl = 9.0 * (xs / w) ** 2 * (ys / h) ** 3
+    dx, dy = -0.4 * curl, curl.copy()
+    shade = np.zeros((h, w), np.float32)
+    for frac, facet in ((1 / 3, 1.0), (2 / 3, -1.0)):
+        crease = frac * h + rng.uniform(-10, 10) + rng.uniform(-0.012, 0.012) * (xs - w / 2)
+        d = ys - crease
+        dy += 2.0 * np.tanh(d / 25)  # the paper steps slightly across a crease
+        shade += facet * 14 * np.sign(d) * np.exp(-np.abs(d) / 60)  # facets catch light unevenly
+        shade -= 30 * np.exp(-((d / 2.2) ** 2))  # the crease line itself
+        shade += 12 * np.exp(-(((d - 4) / 3) ** 2))  # and its lit edge
+    wrinkles = cv2.resize(rng.normal(0, 1, (9, 7)).astype(np.float32), (w, h), cv2.INTER_CUBIC)
+    shade += 7 * wrinkles
+    dx += 1.5 * wrinkles
+    bent = cv2.remap(
+        doc, xs + dx, ys + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0
+    )
+    return np.clip(bent.astype(np.float32) + shade[..., None], 0, 255).astype(np.uint8)
+
+
+def _coffee_ring(doc: np.ndarray, rng: np.random.Generator, centre, radius) -> np.ndarray:
+    h, w = doc.shape[:2]
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    r = np.hypot(xs - centre[0], ys - centre[1]) + 4 * cv2.resize(
+        rng.normal(0, 1, (12, 12)).astype(np.float32), (w, h)
+    )
+    ring = 0.22 * np.exp(-(((r - radius) / 5) ** 2)) + 0.05 * (r < radius)
+    tint = np.array([0.62, 0.42, 0.25], np.float32)  # RGB share kept where coffee dried
+    stain = 1 - ring[..., None] * (1 - tint)
+    return (doc.astype(np.float32) * stain).astype(np.uint8)
+
+
+def _desk(rng: np.random.Generator, size: tuple[int, int]) -> np.ndarray:
+    """Wood grain: long streaks along x, knots of colour, fine grain noise."""
+    w, h = size
+    streaks = cv2.resize(rng.normal(0, 1, (60, 6)).astype(np.float32), (w, h), cv2.INTER_CUBIC)
+    blotch = cv2.resize(rng.normal(0, 1, (8, 6)).astype(np.float32), (w, h), cv2.INTER_CUBIC)
+    grain = rng.normal(0, 5, (h, w)).astype(np.float32)
+    base = np.array([96, 66, 44], np.float32)
+    tone = 14 * streaks + 16 * blotch + grain
+    return np.clip(base + tone[..., None] * np.array([1.0, 0.8, 0.6]), 0, 255).astype(np.uint8)
+
+
+def _paste(canvas: np.ndarray, layer: np.ndarray, quad, size, soft: int = 5) -> np.ndarray:
+    """Warp `layer` onto `quad` in `canvas` with a softened edge."""
+    h, w = layer.shape[:2]
+    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    matrix = cv2.getPerspectiveTransform(src, np.float32(quad))
+    warped = cv2.warpPerspective(layer, matrix, size)
+    mask = cv2.warpPerspective(np.full((h, w), 255, np.uint8), matrix, size)
+    mask = cv2.GaussianBlur(mask, (soft, soft), 0)[..., None] / 255.0
+    return (warped * mask + canvas * (1 - mask)).astype(np.uint8)
+
+
+def _drop_shadow(canvas: np.ndarray, quad, size, offset=(14, 18), strength=0.45) -> np.ndarray:
+    mask = np.zeros(size[::-1], np.uint8)
+    cv2.fillConvexPoly(mask, (np.float32(quad) + offset).astype(np.int32), 255)
+    mask = cv2.GaussianBlur(mask, (61, 61), 0)[..., None] / 255.0
+    return (canvas * (1 - strength * mask)).astype(np.uint8)
+
+
+def _pen(canvas: np.ndarray, centre=(1585, 1500), length=640, angle=8.0) -> np.ndarray:
+    """A ballpoint lying on the desk beside the page; `angle` is degrees from vertical."""
+    axis = np.array([np.sin(np.radians(angle)), np.cos(np.radians(angle))])
+    normal = np.array([axis[1], -axis[0]])
+    c = np.array(centre, np.float64)
+    top, bottom = c - axis * length / 2, c + axis * length / 2
+    body = np.array(
+        [top + normal * 17, top - normal * 17, bottom - normal * 17, bottom + normal * 17]
+    )
+    tip = np.array([bottom + normal * 14, bottom - normal * 14, bottom + axis * 55])
+    layer = np.zeros_like(canvas)
+    cv2.fillConvexPoly(layer, body.astype(np.int32), (22, 38, 92))
+    cv2.fillConvexPoly(layer, tip.astype(np.int32), (186, 186, 192))
+    glint = (top + normal * 7).astype(int), (bottom + normal * 7).astype(int)
+    cv2.line(layer, tuple(glint[0]), tuple(glint[1]), (88, 116, 186), 4)
+    mask = cv2.GaussianBlur((layer.sum(axis=2) > 0).astype(np.float32), (5, 5), 0)[..., None]
+    shadowed = canvas * (
+        1 - 0.35 * cv2.GaussianBlur(np.roll(mask, (12, 16), (0, 1)), (25, 25), 0)[..., None]
+    )
+    return (layer * mask + shadowed * (1 - mask)).astype(np.uint8)
+
+
+def _thumb(canvas: np.ndarray, centre, axes, angle) -> np.ndarray:
+    """The holder's thumb pinning the bottom edge, as in most phone photos of a document."""
+    h, w = canvas.shape[:2]
+    mask = np.zeros((h, w), np.float32)
+    cv2.ellipse(mask, centre, axes, angle, 0, 360, 1.0, -1)
+    mask = cv2.GaussianBlur(mask, (21, 21), 0)
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    light = np.clip(1.15 - np.hypot(xs - centre[0] + 40, ys - centre[1] + 60) / 260, 0.6, 1.1)
+    skin = np.array([206, 152, 122], np.float32) * light[..., None]
+    nail = np.zeros((h, w), np.float32)
+    cv2.ellipse(nail, (centre[0] + 30, centre[1] - 95), (38, 46), angle, 0, 360, 1.0, -1)
+    nail = cv2.GaussianBlur(nail, (9, 9), 0)[..., None]
+    skin = skin * (1 - nail) + np.array([232, 196, 182], np.float32) * nail
+    return (skin * mask[..., None] + canvas * (1 - mask[..., None])).astype(np.uint8)
+
+
+def _paper(doc: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Printer toner softened a little and paper fibre texture; ink stays dark."""
+    h, w = doc.shape[:2]
+    soft = cv2.GaussianBlur(doc, (0, 0), 0.7).astype(np.float32)
+    fibre = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 1.2)
+    mottle = cv2.resize(rng.normal(0, 1, (30, 22)).astype(np.float32), (w, h), cv2.INTER_CUBIC)
+    texture = 1 + 0.025 * fibre[..., None] + 0.012 * mottle[..., None]
+    return np.clip(soft * texture, 0, 255).astype(np.uint8)
+
+
+def _room_light(photo: np.ndarray, centre, falloff: float) -> np.ndarray:
+    """Ceiling light: brighter near `centre`, dimmer away from it. Multiplicative, so ink and
+    paper darken together and stay distinguishable, as with a real lamp."""
+    h, w = photo.shape[:2]
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    d2 = ((xs - centre[0]) ** 2 + (ys - centre[1]) ** 2) / (2 * falloff**2)
+    light = 0.68 + 0.38 * np.exp(-d2)
+    return np.clip(photo * light[..., None], 0, 255).astype(np.uint8)
+
+
+def _lens(photo: np.ndarray, k1: float = 0.035) -> np.ndarray:
+    """Phone-lens barrel distortion: straight page edges bow outward slightly."""
+    h, w = photo.shape[:2]
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    nx, ny = (xs - w / 2) / (w / 2), (ys - h / 2) / (h / 2)
+    factor = 1 + k1 * (nx**2 + ny**2)
+    return cv2.remap(
+        photo,
+        nx * factor * (w / 2) + w / 2,
+        ny * factor * (h / 2) + h / 2,
+        cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REPLICATE,
+    )
+
+
+def _camera(photo: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Focus falling off toward the far edge, warm white balance, sensor noise."""
+    h, w = photo.shape[:2]
+    soft = cv2.GaussianBlur(photo, (0, 0), 2.2)
+    ys = np.mgrid[0:h, 0:w][0].astype(np.float32)
+    depth = np.clip((h * 0.25 - ys) / (h * 0.25), 0, 1)[..., None]  # the top edge was farther
+    focused = photo * (1 - depth) + soft * depth
+    warm = focused * np.array([1.04, 1.0, 0.9], np.float32)
+    luma_noise = rng.normal(0, 4.5, (h, w, 1))
+    chroma_noise = cv2.GaussianBlur(rng.normal(0, 3.0, (h, w, 3)).astype(np.float32), (3, 3), 0)
+    return np.clip(warm + luma_noise + chroma_noise, 0, 255).astype(np.uint8)
+
+
 def photograph(image: Image.Image, seed: int) -> Image.Image:
+    """A phone photo of a folded paper estimate held on a desk, under room light."""
     rng = np.random.default_rng(seed)
     doc = np.array(image)
     h, w = doc.shape[:2]
-    canvas_w, canvas_h = 1700, 2200
-    # A wooden-desk-ish background: warm base, low-frequency blotches, fine grain.
-    base = np.full((canvas_h, canvas_w, 3), (92, 68, 48), dtype=np.float32)
-    blotch = cv2.resize(rng.normal(0, 18, (22, 17)).astype(np.float32), (canvas_w, canvas_h))
-    grain = rng.normal(0, 6, (canvas_h, canvas_w)).astype(np.float32)
-    background = np.clip(base + (blotch + grain)[..., None], 0, 255).astype(np.uint8)
+    size = (1700, 2200)
 
-    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
-    dst = np.float32([[180, 150], [1530, 230], [1580, 2060], [120, 1990]])
-    matrix = cv2.getPerspectiveTransform(src, dst)
-    warped = cv2.warpPerspective(doc, matrix, (canvas_w, canvas_h))
-    mask = cv2.warpPerspective(np.full((h, w), 255, np.uint8), matrix, (canvas_w, canvas_h))
-    mask = cv2.GaussianBlur(mask, (5, 5), 0)[..., None] / 255.0
-    photo = (warped * mask + background * (1 - mask)).astype(np.uint8)
+    doc = _paper(doc, rng)
+    doc = _coffee_ring(doc, rng, centre=(w - 210, h - 120), radius=105)
+    doc = _fold_and_curl(doc, rng)
 
-    pipeline = AugraphyPipeline(
+    canvas = _desk(rng, size)
+    under = [[330, 90], [1640, 40], [1690, 1350], [380, 1420]]  # an older sheet underneath
+    canvas = _drop_shadow(canvas, under, size, strength=0.3)
+    canvas = _paste(canvas, np.full((10, 10, 3), (226, 224, 214), np.uint8), under, size)
+    page = [[215, 250], [1410, 315], [1465, 1950], [150, 1885]]
+    canvas = _drop_shadow(canvas, page, size)
+    canvas = _paste(canvas, doc, page, size)
+    canvas = _pen(canvas)
+    canvas = _thumb(canvas, centre=(225, 2010), axes=(80, 135), angle=-24)
+    photo = _lens(canvas)
+
+    photo = _room_light(photo, centre=(1150, 420), falloff=1100)
+    shadow = AugraphyPipeline(
         post_phase=[
-            LightingGradient(
-                light_position=(1200, 300),
-                max_brightness=255,
-                min_brightness=150,
-                mode="gaussian",
-                transparency=0.55,
-            ),
             ShadowCast(
                 shadow_side="left",
                 shadow_vertices_range=(3, 5),
-                shadow_width_range=(0.3, 0.4),
-                shadow_height_range=(0.5, 0.7),
-                shadow_opacity_range=(0.25, 0.3),
+                shadow_width_range=(0.35, 0.45),
+                shadow_height_range=(0.55, 0.75),
+                shadow_opacity_range=(0.3, 0.35),
                 shadow_iterations_range=(1, 1),
                 shadow_blur_kernel_range=(151, 201),
             ),
         ],
         random_seed=seed,
     )
-    lit = _augment(pipeline, photo)
-    lit = cv2.GaussianBlur(lit, (3, 3), 0.6)
-    return Image.fromarray(lit)
+    photo = _augment(shadow, photo)
+    photo = _camera(photo, rng)
+    out = AugraphyPipeline(post_phase=[Jpeg(quality_range=(74, 78))], random_seed=seed)
+    return Image.fromarray(_augment(out, photo))
 
 
 # --------------------------------------------------------------------------------------
