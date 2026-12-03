@@ -1,0 +1,41 @@
+{
+  "source": "ICD-10-CM diagnoses that support each CPT procedure in this project. Secondary-only codes (G89.29) never support a procedure alone.",
+  "supports": {
+    "29888": [
+      "S83.511A",
+      "S83.512A",
+      "S83.519A"
+    ],
+    "29881": [
+      "S83.211A",
+      "S83.221A",
+      "S83.231A",
+      "S83.241A",
+      "S83.242A",
+      "S83.249A"
+    ],
+    "29880": [
+      "S83.211A",
+      "S83.221A",
+      "S83.231A",
+      "S83.241A",
+      "S83.242A",
+      "S83.249A"
+    ],
+    "97161": [
+      "M54.50",
+      "M54.51",
+      "M54.59"
+    ],
+    "97162": [
+      "M54.50",
+      "M54.51",
+      "M54.59"
+    ],
+    "97110": [
+      "M54.50",
+      "M54.51",
+      "M54.59"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "source": "WHO ICD-10 (2019 version) titles, as used on Indian claim forms. https://icd.who.int/browse10/2019/en",
+  "codes": [
+    {
+      "code": "S83.2",
+      "title": "Tear of meniscus, current",
+      "billable": true
+    },
+    {
+      "code": "S83.5",
+      "title": "Sprain and strain involving (anterior)(posterior) cruciate ligament of knee",
+      "billable": true
+    },
+    {
+      "code": "S83.7",
+      "title": "Injury to multiple structures of knee",
+      "billable": true
+    },
+    {
+      "code": "M54.5",
+      "title": "Low back pain",
+      "billable": true
+    }
+  ]
+}

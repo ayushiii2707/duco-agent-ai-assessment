@@ -1,0 +1,191 @@
+{
+  "source": "ICD-10-CM FY2026 (CMS/NCHS, public domain). Subset for this case plus close siblings used as retrieval distractors.",
+  "codes": [
+    {
+      "code": "S83.51",
+      "title": "Sprain of anterior cruciate ligament of knee (category; not billable)",
+      "billable": false,
+      "group": "acl sprain",
+      "keywords": [
+        "anterior cruciate ligament",
+        "anterior cruciate",
+        "acl"
+      ]
+    },
+    {
+      "code": "S83.511A",
+      "title": "Sprain of anterior cruciate ligament of right knee, initial encounter",
+      "billable": true,
+      "laterality": "right",
+      "group": "acl sprain",
+      "keywords": [
+        "anterior cruciate ligament",
+        "anterior cruciate",
+        "acl"
+      ],
+      "who_equivalent": "S83.5"
+    },
+    {
+      "code": "S83.512A",
+      "title": "Sprain of anterior cruciate ligament of left knee, initial encounter",
+      "billable": true,
+      "laterality": "left",
+      "group": "acl sprain",
+      "keywords": [
+        "anterior cruciate ligament",
+        "anterior cruciate",
+        "acl"
+      ],
+      "who_equivalent": "S83.5"
+    },
+    {
+      "code": "S83.519A",
+      "title": "Sprain of anterior cruciate ligament of unspecified knee, initial encounter",
+      "billable": true,
+      "laterality": "unspecified",
+      "group": "acl sprain",
+      "keywords": [
+        "anterior cruciate ligament",
+        "anterior cruciate",
+        "acl"
+      ],
+      "who_equivalent": "S83.5"
+    },
+    {
+      "code": "S83.211A",
+      "title": "Bucket-handle tear of medial meniscus, current injury, right knee, initial encounter",
+      "billable": true,
+      "laterality": "right",
+      "group": "medial meniscus tear",
+      "keywords": [
+        "medial meniscus",
+        "medial meniscal",
+        "bucket-handle",
+        "bucket handle"
+      ],
+      "who_equivalent": "S83.2",
+      "requires_statement": "bucket-handle"
+    },
+    {
+      "code": "S83.221A",
+      "title": "Peripheral tear of medial meniscus, current injury, right knee, initial encounter",
+      "billable": true,
+      "laterality": "right",
+      "group": "medial meniscus tear",
+      "keywords": [
+        "medial meniscus",
+        "medial meniscal",
+        "peripheral"
+      ],
+      "who_equivalent": "S83.2",
+      "requires_statement": "peripheral"
+    },
+    {
+      "code": "S83.231A",
+      "title": "Complex tear of medial meniscus, current injury, right knee, initial encounter",
+      "billable": true,
+      "laterality": "right",
+      "group": "medial meniscus tear",
+      "keywords": [
+        "medial meniscus",
+        "medial meniscal",
+        "complex"
+      ],
+      "who_equivalent": "S83.2",
+      "requires_statement": "complex"
+    },
+    {
+      "code": "S83.241A",
+      "title": "Other tear of medial meniscus, current injury, right knee, initial encounter",
+      "billable": true,
+      "laterality": "right",
+      "group": "medial meniscus tear",
+      "keywords": [
+        "medial meniscus",
+        "medial meniscal",
+        "oblique",
+        "horizontal",
+        "radial",
+        "flap"
+      ],
+      "who_equivalent": "S83.2"
+    },
+    {
+      "code": "S83.242A",
+      "title": "Other tear of medial meniscus, current injury, left knee, initial encounter",
+      "billable": true,
+      "laterality": "left",
+      "group": "medial meniscus tear",
+      "keywords": [
+        "medial meniscus",
+        "medial meniscal",
+        "oblique",
+        "horizontal",
+        "radial",
+        "flap"
+      ],
+      "who_equivalent": "S83.2"
+    },
+    {
+      "code": "S83.249A",
+      "title": "Other tear of medial meniscus, current injury, unspecified knee, initial encounter",
+      "billable": true,
+      "laterality": "unspecified",
+      "group": "medial meniscus tear",
+      "keywords": [
+        "medial meniscus",
+        "medial meniscal",
+        "oblique",
+        "horizontal",
+        "radial",
+        "flap"
+      ],
+      "who_equivalent": "S83.2"
+    },
+    {
+      "code": "M54.50",
+      "title": "Low back pain, unspecified",
+      "billable": true,
+      "group": "low back pain",
+      "keywords": [
+        "low back pain",
+        "lower back pain",
+        "lumbago"
+      ],
+      "who_equivalent": "M54.5"
+    },
+    {
+      "code": "M54.51",
+      "title": "Vertebrogenic low back pain",
+      "billable": true,
+      "group": "low back pain",
+      "keywords": [
+        "low back pain",
+        "lower back pain",
+        "vertebrogenic"
+      ],
+      "who_equivalent": "M54.5"
+    },
+    {
+      "code": "M54.59",
+      "title": "Other low back pain",
+      "billable": true,
+      "group": "low back pain",
+      "keywords": [
+        "low back pain",
+        "lower back pain"
+      ],
+      "who_equivalent": "M54.5"
+    },
+    {
+      "code": "G89.29",
+      "title": "Other chronic pain",
+      "billable": true,
+      "group": "chronic pain",
+      "keywords": [
+        "chronic"
+      ],
+      "secondary_only": true
+    }
+  ]
+}
