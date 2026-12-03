@@ -229,6 +229,26 @@ class CodeAssignment(Contract):
     rationale: str = ""
 
 
+class CodeChoice(Contract):
+    """The coding LLM's pick of one code, made only from the retrieved candidates."""
+
+    system: CodeSystem
+    code: str
+    line_id: str | None = None
+    evidence_quote: str
+    """Verbatim text from the evidence shown to the model."""
+    source: str
+    rationale: str
+
+
+class CodingDecision(Contract):
+    """Structured output of the coding LLM call. Validated before any code is used."""
+
+    choices: list[CodeChoice]
+    needs_human_review: list[str] = Field(default_factory=list)
+    """Choices the documents don't fully support, e.g. evaluation complexity not stated."""
+
+
 # ---------------------------------------------------------------------------
 # People, providers and claims
 # ---------------------------------------------------------------------------

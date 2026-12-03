@@ -88,6 +88,16 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Why:** Multi-modal extraction is graded. Inputs that are slightly messy, but consistent with known answers, test the extraction properly and keep the end-to-end numbers verifiable.
 
+### 12. Built clinical coding as retrieve, then choose, then check
+**What:**
+- Local code tables hold only what this case needs, plus close relatives as deliberate distractors (other knee side, other tear types, other low-back-pain codes, a two-meniscus procedure). CPT is limited to six codes with paraphrased descriptions, because CPT wording is licensed.
+- For each line and finding, the agent retrieves a few candidates; the AI chooses only among them; code then checks every choice.
+- Errors go back for a retry with a hint: a code not in the table or not retrieved, a quote not found in the documents, the wrong knee side, a procedure without a diagnosis that justifies it, or duplicate codes.
+- Detail the documents never state (assessment complexity, tear pattern) goes to a human instead of being guessed. It also lowers confidence, which comes from the checks, not from the AI's own rating.
+- WHO ICD-10 codes for Indian forms are derived from the US codes by table lookup, never chosen by the AI.
+
+**Why:** AI models code from memory poorly (34–50% exact). Restricting the choice to retrieved table entries, then checking it, turns coding into a verifiable step.
+
 ### 13. One gateway for every AI call
 **What:**
 - All model calls go through `duco/llm.py`. It asks for output in a fixed Pydantic shape and validates the reply before anything uses it.

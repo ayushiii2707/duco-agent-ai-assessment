@@ -8,7 +8,9 @@ test_generate_inputs.py checks that it does.
 """
 
 import argparse
+import contextlib
 import random
+import tempfile
 from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cache
@@ -350,6 +352,12 @@ def render_estimate() -> Image.Image:
 # --------------------------------------------------------------------------------------
 
 
+def _augment(pipeline: AugraphyPipeline, image: np.ndarray) -> np.ndarray:
+    # Augraphy always writes copies of its inputs to ./augraphy_cache; keep that out of the repo.
+    with tempfile.TemporaryDirectory() as scratch, contextlib.chdir(scratch):
+        return pipeline(image)
+
+
 def scan(image: Image.Image, seed: int) -> Image.Image:
     rgb = np.array(image)
     pipeline = AugraphyPipeline(
@@ -361,7 +369,7 @@ def scan(image: Image.Image, seed: int) -> Image.Image:
         post_phase=[Jpeg(quality_range=(80, 85))],
         random_seed=seed,
     )
-    scanned = pipeline(rgb)
+    scanned = _augment(pipeline, rgb)
     # A slightly crooked page on the scanner bed, for the deskew step to correct.
     h, w = scanned.shape[:2]
     matrix = cv2.getRotationMatrix2D((w / 2, h / 2), 1.1, 1.0)
@@ -409,7 +417,7 @@ def photograph(image: Image.Image, seed: int) -> Image.Image:
         ],
         random_seed=seed,
     )
-    lit = pipeline(photo)
+    lit = _augment(pipeline, photo)
     lit = cv2.GaussianBlur(lit, (3, 3), 0.6)
     return Image.fromarray(lit)
 

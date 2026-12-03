@@ -10,6 +10,7 @@ from duco.schemas import (
     AgentState,
     ClaimCase,
     CodeAssignment,
+    CodingDecision,
     DocumentExtraction,
     Extracted,
     LineItem,
@@ -83,7 +84,7 @@ def test_extracted_is_generic_over_its_value():
         Extracted[int](value="thirty", evidence_quote="x", source="pt_invoice")
 
 
-@pytest.mark.parametrize("model", [DocumentExtraction, CodeAssignment, TaskPlan])
+@pytest.mark.parametrize("model", [DocumentExtraction, CodeAssignment, CodingDecision, TaskPlan])
 def test_llm_filled_schemas_have_no_numeric_bounds(model):
     # Claude structured outputs reject minimum/maximum keywords.
     schema = json.dumps(model.model_json_schema())
