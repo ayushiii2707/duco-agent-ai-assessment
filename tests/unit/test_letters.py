@@ -8,6 +8,7 @@ from duco import llm
 from duco.compliance import regulations
 from duco.compliance.letter_checklist import CHECKS, check_letter
 from duco.config import REPO_ROOT
+from duco.outputs.letters import render
 from duco.outputs.letters.draft import SURGEON, build_context, draft_letters, letter_text
 from duco.outputs.letters.review import REVIEWED_SECTIONS, critique_letter
 from duco.perception.pdf import pdf_pages
@@ -216,3 +217,52 @@ def test_review_unavailable_goes_to_a_person_not_an_exception(letters, ctx, page
     assert result.letter.status is LetterStatus.DRAFT
     assert [(i.check, i.retryable) for i in result.issues] == [("clinical_review", False)]
     assert any(t.event is TraceEventType.ERROR for t in result.trace)
+
+
+# -- render ------------------------------------------------------------------------------
+
+
+def test_html_escapes_text_and_marks_placeholders(letters):
+    hostile = _edit(letters[0], "hospital", "Dr. Rohan Mehta", "<script>x()</script>")
+    html = render.render_html(hostile, hospital="Seaview")
+    assert "<script>x()" not in html and "&lt;script&gt;" in html
+    assert '<span class="placeholder">[to be completed by treating surgeon]</span>' in html
+    assert "<blockquote>" in html and html.count("<ul>") >= 3
+
+
+def test_body_html_nests_lists():
+    html = render.body_html("intro\n- a\n  - b\n- c\n> quoted")
+    assert str(html) == (
+        "<p>intro</p>\n<ul>\n<li>a</li>\n<ul>\n<li>b</li>\n</ul>\n<li>c</li>\n</ul>\n"
+        "<blockquote>quoted</blockquote>"
+    )
+
+
+def test_write_letter_html_and_optional_pdf(letters, tmp_path, monkeypatch):
+    letter, artifacts, notes = render.write_letter(letters[0], tmp_path, pdf=False)
+    assert [a.kind for a in artifacts] == ["letter_html"] and notes == []
+    assert (tmp_path / "preauth_clm-surg-aarav_plan-a.html").read_text().startswith("<!DOCTYPE")
+
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_pango(name, *args, **kwargs):
+        if name == "weasyprint":
+            raise OSError("cannot load library 'libpango-1.0-0'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_pango)
+    letter, artifacts, notes = render.write_letter(letters[0], tmp_path / "x")
+    assert letter.pdf_path is None and len(artifacts) == 1
+    assert "libpango" in notes[0]
+
+
+def test_pdf_when_weasyprint_can_load(letters, tmp_path):
+    try:
+        import weasyprint  # noqa: F401
+    except (ImportError, OSError) as exc:
+        pytest.skip(f"WeasyPrint system libraries missing: {exc}")
+    letter, artifacts, notes = render.write_letter(letters[1], tmp_path)
+    assert notes == [] and letter.pdf_path and artifacts[-1].kind == "letter_pdf"
+    assert (tmp_path / "preauth_clm-surg-aarav_plan-b.pdf").read_bytes().startswith(b"%PDF")
