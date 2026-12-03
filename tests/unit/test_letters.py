@@ -1,16 +1,26 @@
-"""Pre-auth letters: drafting from validated state."""
+"""Pre-auth letters: drafting from validated state, the Part C checklist, review and render."""
 
 from datetime import date
 
 import pytest
 
+from duco import llm
 from duco.compliance import regulations
+from duco.compliance.letter_checklist import CHECKS, check_letter
+from duco.config import REPO_ROOT
 from duco.outputs.letters.draft import SURGEON, build_context, draft_letters, letter_text
-from duco.schemas import LetterStatus
-from tests.unit.letter_state import letter_state
+from duco.outputs.letters.review import REVIEWED_SECTIONS, critique_letter
+from duco.perception.pdf import pdf_pages
+from duco.schemas import LetterReview, LetterStatus, ReviewFinding, Severity, TraceEventType
+from tests.unit.letter_state import ACL, letter_state
 
 TODAY = date(2026, 12, 4)
 CLAIM = "CLM-SURG-AARAV"
+
+
+@pytest.fixture(scope="module")
+def pages():
+    return pdf_pages(REPO_ROOT / "inputs" / "mri_report.pdf")
 
 
 @pytest.fixture
@@ -35,6 +45,10 @@ def _edit(letter, key, old, new):
     ]
     assert sections != letter.sections, f"{old!r} not in section {key}"
     return letter.model_copy(update={"sections": sections})
+
+
+def _failed(letter, ctx, pages=None):
+    return {r.item for r in check_letter(letter, ctx, mri_pages=pages) if not r.passed}
 
 
 def _section(letter, key):
@@ -78,9 +92,127 @@ def test_missing_readings_become_placeholders_not_guesses(ctx):
     assert "findings not yet extracted" in _section(letter, "mri_findings")
     assert f"Treating surgeon: {SURGEON}" in _section(letter, "hospital")
     assert "indication [to be completed" in _section(letter, "necessity")
+    bare = build_context(state, CLAIM, today=TODAY)
+    assert {"injury_documented", "mri_findings_verbatim"} <= _failed(letter, bare)
 
 
 def test_only_planned_admissions_get_letters(state):
     with pytest.raises(ValueError, match="planned admission"):
         build_context(state, "CLM-PT-PRIYA")
     assert {x.claim_id for x in draft_letters(state, today=TODAY)} == {CLAIM}
+
+
+# -- checklist -----------------------------------------------------------------------
+
+
+def test_both_drafts_pass_every_check_against_the_real_mri(letters, ctx, pages):
+    for letter in letters:
+        results = check_letter(letter, ctx, mri_pages=pages)
+        assert [r.item for r in results] == list(CHECKS)
+        assert [r for r in results if not r.passed] == []
+
+
+@pytest.mark.parametrize(
+    ("key", "old", "new", "item"),
+    [
+        ("mri_findings", "lax, wavy", "lax, torn", "mri_findings_verbatim"),
+        (
+            "necessity",
+            "- Treating surgeon's",
+            "- Lachman test positive.\n- Treating surgeon's",
+            "exam_not_invented",
+        ),
+        ("other_insurance", "₹4,00,500", "₹4,05,000", "amounts_match_engine"),
+        ("estimate", "₹1,00,000", "₹10,000", "itemised_estimate"),
+        ("timelines", "within three hours", "within two hours", "regulations_recorded"),
+        (
+            "request",
+            "Part C).",
+            "Part C), as the IRDAI (Health Insurance) Regulations, 2016 require.",
+            "regulations_recorded",
+        ),
+        ("request", "We request", "Coinsurance aside, we request", "indian_terms"),
+        ("codes", "S83.241A", "S83.511A", "codes_valid"),
+        ("patient_policies", "INS2-GMC-2026-118202", "INS2", "both_policies_identified"),
+        ("other_insurance", "as the primary", "as the first", "other_insurance_roles"),
+        ("admission", "15/12/2026", "16/12/2026", "planned_admission"),
+        ("assumptions", "(assumed)", "", "assumptions_labelled"),
+        ("declarations", "fictional test data", "real data", "fictional_notice"),
+    ],
+)
+def test_each_check_catches_its_failure(letters, ctx, pages, key, old, new, item):
+    letter = letters[0]
+    edited = _edit(letter, key, old, new) if old in _section(letter, key) else None
+    if edited is None:  # the second letter carries the other-policy number in this section
+        edited = _edit(letters[1], key, old, new)
+    assert item in _failed(edited, ctx, pages)
+
+
+def test_mri_quotes_fall_back_to_the_readers_quotes_without_the_pdf(letters, ctx):
+    assert _failed(letters[0], ctx) == set()
+    tampered = _edit(letters[0], "mri_findings", "lax, wavy", "lax, torn")
+    assert "mri_findings_verbatim" in _failed(tampered, ctx)
+
+
+# -- critique and review -----------------------------------------------------------------
+
+
+class FakeReviewer:
+    def __init__(self, findings=(), error=None):
+        self.findings, self.error, self.calls = list(findings), error, []
+
+    def __call__(self, *, system, content, schema):
+        self.calls.append(content)
+        if self.error:
+            raise self.error
+        return LetterReview(findings=self.findings)
+
+
+def test_failed_checks_send_the_draft_back_with_hints(letters, ctx, pages):
+    broken = _edit(letters[0], "other_insurance", "₹4,00,500", "₹4,05,000")
+    result = critique_letter(broken, ctx, mri_pages=pages, structured=FakeReviewer())
+    assert result.letter.status is LetterStatus.NEEDS_REVISION
+    errors = [i for i in result.issues if i.retryable]
+    assert [i.check for i in errors] == ["amounts_match_engine"]
+    assert "settlement engine" in errors[0].hint
+    assert (
+        result.trace[-1].event is TraceEventType.DECISION and "redraft" in result.trace[-1].reason
+    )
+
+
+def test_review_findings_must_quote_the_letter(letters, ctx, pages):
+    real = ReviewFinding(
+        section_key="necessity",
+        quote="in the same sitting as the ACL reconstruction",
+        problem="sequence not stated in the estimate",
+    )
+    invented = ReviewFinding(
+        section_key="examination", quote="Lachman test grade 3 positive", problem="unsupported"
+    )
+    reviewer = FakeReviewer([real, invented])
+    result = critique_letter(letters[0], ctx, mri_pages=pages, structured=reviewer)
+    assert result.letter.status is LetterStatus.DRAFT  # review findings never block alone
+    warnings = [i for i in result.issues if i.severity is Severity.WARNING]
+    assert len(warnings) == 1 and "sequence not stated" in warnings[0].message
+    review = next(r for r in result.letter.checklist_results if r.item == "clinical_review")
+    assert not review.passed
+    logged = next(t for t in result.trace if t.reason.startswith("clinical review"))
+    assert logged.detail["dropped_unquoted"] == ["Lachman test grade 3 positive"]
+
+
+def test_reviewer_sees_clinical_sections_and_evidence_only(letters, ctx, pages):
+    reviewer = FakeReviewer()
+    result = critique_letter(letters[0], ctx, mri_pages=pages, structured=reviewer)
+    evidence, sections = (block["text"] for block in reviewer.calls[0])
+    assert ACL in evidence
+    assert all(f"[{key}]" in sections for key in REVIEWED_SECTIONS)
+    assert "Timelines" not in sections and "₹4,00,500" not in sections
+    assert result.issues == [] and all(r.passed for r in result.letter.checklist_results)
+
+
+def test_review_unavailable_goes_to_a_person_not_an_exception(letters, ctx, pages):
+    reviewer = FakeReviewer(error=llm.LLMCacheMiss("offline"))
+    result = critique_letter(letters[0], ctx, mri_pages=pages, structured=reviewer)
+    assert result.letter.status is LetterStatus.DRAFT
+    assert [(i.check, i.retryable) for i in result.issues] == [("clinical_review", False)]
+    assert any(t.event is TraceEventType.ERROR for t in result.trace)
