@@ -1,0 +1,75 @@
+{
+  "source": "CPT codes with PARAPHRASED descriptions only; CPT descriptors are AMA-licensed and are not reproduced. Six codes, no bulk import.",
+  "codes": [
+    {
+      "code": "29888",
+      "title": "ACL repair or reconstruction, performed with arthroscopic assistance",
+      "group": "knee ligament surgery",
+      "keywords": [
+        "acl reconstruction",
+        "anterior cruciate",
+        "acl",
+        "ligament reconstruction"
+      ]
+    },
+    {
+      "code": "29881",
+      "title": "Surgical knee arthroscopy removing part of one meniscus (medial or lateral), with any cartilage shaving in the same session",
+      "group": "knee meniscectomy",
+      "keywords": [
+        "meniscectomy",
+        "medial meniscectomy",
+        "lateral meniscectomy"
+      ]
+    },
+    {
+      "code": "29880",
+      "title": "Surgical knee arthroscopy removing part of both menisci (medial and lateral), with any cartilage shaving in the same session",
+      "group": "knee meniscectomy",
+      "keywords": [
+        "meniscectomy",
+        "medial and lateral",
+        "both menisci"
+      ]
+    },
+    {
+      "code": "97161",
+      "title": "Physical therapy evaluation of low complexity",
+      "group": "pt evaluation",
+      "keywords": [
+        "physiotherapy assessment",
+        "physical therapy evaluation",
+        "assessment",
+        "evaluation",
+        "low complexity"
+      ],
+      "requires_statement": "low complexity"
+    },
+    {
+      "code": "97162",
+      "title": "Physical therapy evaluation of moderate complexity",
+      "group": "pt evaluation",
+      "keywords": [
+        "physiotherapy assessment",
+        "physical therapy evaluation",
+        "assessment",
+        "evaluation",
+        "moderate complexity"
+      ],
+      "requires_statement": "moderate complexity"
+    },
+    {
+      "code": "97110",
+      "title": "Therapeutic exercise for strength, endurance, range of motion or flexibility; time-based, per 15 minutes",
+      "group": "pt treatment",
+      "keywords": [
+        "therapeutic exercise",
+        "exercise session",
+        "strengthening",
+        "mobility",
+        "stabilisation"
+      ],
+      "unit_minutes": 15
+    }
+  ]
+}
