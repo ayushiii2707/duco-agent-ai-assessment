@@ -56,6 +56,27 @@ def test_estimate_content_matches_the_fixture(fixture_cases):
     assert case["provider"]["name"] == gen.HOSPITAL
 
 
+def test_estimate_marked_column_is_the_fixture_case(fixture_cases):
+    case = fixture_cases["CLM-SURG-AARAV"]
+    chosen = next(o for o in gen.EST_OPTIONS if o.name == gen.EST_CHOSEN)
+    assert [r * 100 for r in chosen.line_rupees] == [
+        li["amount_paise"] for li in case["line_items"]
+    ]
+    assert chosen.total_rupees * 100 == case["total_paise"]
+    assert chosen.bed_rupees * 100 == case["room_rent_per_day_paise"]
+    assert case["room_category"].startswith(gen.EST_CHOSEN.split()[0])
+
+
+def test_estimate_other_columns_are_a_real_trap(schedules):
+    """Reading the wrong bed-category column must change the answer, not just the label."""
+    chosen = next(o for o in gen.EST_OPTIONS if o.name == gen.EST_CHOSEN)
+    others = [o for o in gen.EST_OPTIONS if o is not chosen]
+    assert len({o.total_rupees for o in gen.EST_OPTIONS}) == len(gen.EST_OPTIONS)
+    caps = {pid: s.room_rent_cap.per_day_paise for pid, s in schedules.items()}
+    assert all(chosen.bed_rupees * 100 <= cap for cap in caps.values())
+    assert any(o.bed_rupees * 100 > caps["PLAN-B"] for o in others)
+
+
 def test_mri_quotes_are_on_the_expected_pages(generated):
     pages = [_squash(p.extract_text()) for p in PdfReader(generated["mri_report"]).pages]
     assert len(pages) == 2
