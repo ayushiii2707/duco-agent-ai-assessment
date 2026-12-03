@@ -8,7 +8,11 @@ Evaluation priorities:
 - Math & compliance accuracy: 20%
 - Output aesthetics & usability: 20%
 
-**Read [docs/PLAN.md](docs/PLAN.md) before starting any task.** It holds the architecture, mock plan terms, golden expected numbers and contracts. Project rules are in `.claude/rules/`.
+**Read [docs/PLAN.md](docs/PLAN.md) before starting any task.** It holds the architecture, mock plan terms, golden expected numbers and contracts. Other references:
+- Key decisions: [docs/adr/](docs/adr/).
+- Project rules: `.claude/rules/`.
+- Domain skills: `cob-india` (multi-policy settlement under IRDAI) and `clinical-coding` (ICD-10/CPT). Use them whenever you touch those areas.
+- Jurisdiction: India. IRDAI rules bind; US NAIC rules are only a labelled comparator.
 
 ## Setup
 - Run `scripts/setup-dev.sh` once per clone. It enables the hooks in `.githooks/`, which block commits and pushes to `main` and reject non-Conventional commit messages. Never bypass them with `--no-verify`.
