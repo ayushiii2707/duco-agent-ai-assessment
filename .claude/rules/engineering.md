@@ -11,7 +11,14 @@
   - no negative amounts
   - accumulators never decrease
   - sum insured and sublimits are never exceeded
-- If you change plan terms (`duco/insurers/plans/*.json`), update the golden tests and docs/PLAN.md §3–4 in the same PR.
+- Settlement follows the IRDAI order (docs/PLAN.md §2.3):
+  - admissible (sub-limits first)
+  - deductible
+  - co-pay
+  - sum-insured/wallet cap
+- The second insurer pays `min(balance, its independent payable)`. Use the `cob-india` skill.
+- Use Indian terminology in outputs: "co-pay", not "coinsurance". Label every assumed policy term as an assumption.
+- If you change plan terms (`duco/insurers/plans/*.json`), recompute the golden values by hand and update the golden tests and docs/PLAN.md §3–4 in the same PR.
 
 ## Agent design (graded: agentic autonomy, 40%)
 - Every graph node is a pure-ish function `(state) -> partial state update`, with unit tests.
@@ -24,7 +31,10 @@
 - Ask for structured output against the Pydantic schemas in `duco/schemas.py`. Never parse free text with regex when a schema can be used.
 
 ## Clinical and compliance content
-- Every ICD-10/CPT code must exist in `duco/clinical/data/`. An ICD-10 code must support the CPT it is paired with (crosswalk).
+- Every ICD-10/CPT code must exist in `duco/clinical/data/`. An ICD-10 code must support the CPT it is paired with (crosswalk). Use the `clinical-coding` skill.
+- CPT descriptors are AMA-licensed: only paraphrased descriptions, only the codes we need.
+- Never invent clinical facts. Missing exam findings render as `[to be completed by treating surgeon]`.
+- LangGraph: build the `StateGraph` directly (ADR-0001), not Deep Agents or `create_agent`. Verify APIs against the pinned installed version.
 - Regulatory statements in letters or outputs must come from `duco/compliance/regulations.md`, which records the source of each statement. Don't invent regulation text.
 - All people, providers and policy numbers are fictional mock data.
 
