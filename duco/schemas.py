@@ -191,6 +191,39 @@ class ExtractedLineItem(Contract):
     dates_of_service: Extracted[list[date]] | None = None
 
 
+class QuotedField(Contract):
+    """One fact as a reading LLM call returns it, with the verbatim text that supports it."""
+
+    name: str
+    """e.g. patient_name, scan_date, study, injury_mechanism, or a structure for a finding."""
+    value: str
+    evidence_quote: str
+    page: int | None = None
+
+
+class QuotedLineItem(Contract):
+    """A bill line exactly as printed. Code, not the model, turns the amount into paise."""
+
+    description: str
+    amount_text: str
+    """As printed, e.g. "3,50,000"."""
+    quantity_text: str | None = None
+    dates_text: str | None = None
+    evidence_quote: str
+
+
+class DocumentReading(Contract):
+    """Structured output of a document-reading LLM call. Every quote is checked by code.
+
+    Lists rather than dicts: structured outputs cannot express free-form object keys.
+    """
+
+    fields: list[QuotedField] = Field(default_factory=list)
+    line_items: list[QuotedLineItem] = Field(default_factory=list)
+    total_text: str | None = None
+    findings: list[QuotedField] = Field(default_factory=list)
+
+
 class DocumentExtraction(Contract):
     """Everything read from one document, after both passes are reconciled."""
 
@@ -285,6 +318,8 @@ class LineItem(Contract):
     icd10cm: list[str] = Field(default_factory=list)
     who_icd10: list[str] = Field(default_factory=list)
     units: int = 1
+    """Quantity as billed, e.g. 14 sessions. Time-based CPT units (97110 per 15 minutes)
+    are derived by `duco.clinical.codes.time_based_units`, never stored here."""
     amount_paise: Paise
     """Line total with units already applied."""
     dates_of_service: list[date] = Field(default_factory=list)

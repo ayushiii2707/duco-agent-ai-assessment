@@ -12,6 +12,7 @@ from duco.schemas import (
     CodeAssignment,
     CodingDecision,
     DocumentExtraction,
+    DocumentReading,
     Extracted,
     LineItem,
     PolicySchedule,
@@ -84,7 +85,9 @@ def test_extracted_is_generic_over_its_value():
         Extracted[int](value="thirty", evidence_quote="x", source="pt_invoice")
 
 
-@pytest.mark.parametrize("model", [DocumentExtraction, CodeAssignment, CodingDecision, TaskPlan])
+@pytest.mark.parametrize(
+    "model", [DocumentExtraction, DocumentReading, CodeAssignment, CodingDecision, TaskPlan]
+)
 def test_llm_filled_schemas_have_no_numeric_bounds(model):
     # Claude structured outputs reject minimum/maximum keywords.
     schema = json.dumps(model.model_json_schema())
@@ -95,3 +98,18 @@ def test_llm_filled_schemas_have_no_numeric_bounds(model):
 def test_agent_state_starts_empty():
     state = AgentState(run_id="r1")
     assert state.cases == [] and state.trace == [] and state.retries == {}
+
+
+@pytest.mark.parametrize("model", [DocumentReading, TaskPlan])
+def test_reading_schemas_have_no_free_form_objects(model):
+    # Structured outputs drop additionalProperties, so a dict field would reach the model empty.
+    def walk(node):
+        if isinstance(node, dict):
+            assert not isinstance(node.get("additionalProperties"), dict)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(model.model_json_schema())
