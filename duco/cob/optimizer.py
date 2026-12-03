@@ -1,5 +1,20 @@
-"""Ranks strategies on out-of-pocket, upfront cash and remaining sum insured."""
+"""Ranks strategies on out-of-pocket, upfront cash and remaining sum insured.
 
+Ranking (cob-india skill), best first:
+1. lowest family out-of-pocket;
+2. lowest cash paid upfront (cashless only with an in-network first payer);
+3. most sum insured left across policies for the rest of the year;
+4. convention: more claims go to the patient's own policy first.
+Under independent settlement out-of-pocket usually ties; the reasons say so rather than
+inventing a saving.
+"""
+
+from itertools import product
+
+from duco.cob.accumulators import start_of_year
+from duco.cob.money import format_inr
+from duco.cob.orderings import irdai_orderings
+from duco.cob.settlement import run_strategy
 from duco.schemas import (
     Accumulators,
     ClaimCase,
@@ -9,10 +24,150 @@ from duco.schemas import (
 )
 
 
+def _own_policy_first(strategy: StrategyResult, cases: dict[str, ClaimCase], schedules) -> int:
+    return sum(
+        schedules[o.sequence[0]].policyholder_id == cases[o.claim_id].patient_id
+        for o in strategy.orderings
+    )
+
+
+def _si_text(remaining: dict[str, int]) -> str:
+    return ", ".join(f"{pid} {format_inr(v)}" for pid, v in sorted(remaining.items()))
+
+
+def _rank_reasons(
+    strategy: StrategyResult, all_strategies: list[StrategyResult], convention: int, claims: int
+) -> list[str]:
+    oops = {s.total_oop_paise for s in all_strategies}
+    upfronts = {s.upfront_cash_paise for s in all_strategies}
+    tie = " (ties with every ordering)" if len(oops) == 1 else ""
+    reasons = [f"Family out-of-pocket {format_inr(strategy.total_oop_paise)}{tie}"]
+
+    cashless = [(a, a.steps[0]) for a in strategy.adjudications if a.steps and a.steps[0].cashless]
+    upfront = f"Upfront cash {format_inr(strategy.upfront_cash_paise)} in total"
+    if cashless:
+        details = "; ".join(
+            f"{a.claim_id} cashless with {step.policy_id}, {format_inr(a.upfront_cash_paise)} "
+            "at discharge"
+            for a, step in cashless
+        )
+        upfront += f": {details}"
+    elif len(upfronts) > 1:
+        upfront += ": no cashless settlement, so bills are paid first and reimbursed"
+    reasons.append(upfront)
+
+    reasons.append(
+        f"Sum insured left for the rest of the year: {_si_text(strategy.remaining_si_paise)}"
+    )
+    reasons.append(
+        f"{convention} of {claims} claims go to the patient's own policy first "
+        "(convention, used only to break ties)"
+    )
+    return reasons
+
+
+def _recommendation(
+    top: StrategyResult, ranked: list[StrategyResult], schedules: dict[str, PolicySchedule]
+) -> Recommendation:
+    firsts = ", ".join(f"{o.sequence[0]} first for {o.claim_id}" for o in top.orderings)
+    headline = (
+        f"Use {firsts}. The family pays {format_inr(top.total_oop_paise)} in total, "
+        f"with {format_inr(top.upfront_cash_paise)} paid upfront."
+    )
+    reasons = []
+    if len({s.total_oop_paise for s in ranked}) == 1:
+        reasons.append(
+            f"Total out-of-pocket is {format_inr(top.total_oop_paise)} under every ordering, "
+            "because each insurer settles independently under its own terms "
+            "(IRDAI Master Circular 29.05.2024, Ch. I ¶18(a): the balance is settled as per "
+            "the other policy's conditions)."
+        )
+    for adj in top.adjudications:
+        first = adj.steps[0]
+        if first.cashless:
+            worst = max(
+                a.upfront_cash_paise
+                for s in ranked
+                for a in s.adjudications
+                if a.claim_id == adj.claim_id
+            )
+            reasons.append(
+                f"{first.policy_id} first makes {adj.claim_id} cashless at the network hospital: "
+                f"{format_inr(adj.upfront_cash_paise)} at discharge instead of {format_inr(worst)}."
+            )
+    ties = [
+        s
+        for s in ranked
+        if s.total_oop_paise == top.total_oop_paise
+        and s.upfront_cash_paise == top.upfront_cash_paise
+        and sum(s.remaining_si_paise.values()) == sum(top.remaining_si_paise.values())
+    ]
+    if len(ties) > 1:
+        reasons.append(
+            "Where orderings tie on every measure, the patient's own policy goes first by "
+            "convention."
+        )
+
+    tradeoffs = []
+    for policy_id, left in sorted(top.remaining_si_paise.items()):
+        best = max(s.remaining_si_paise[policy_id] for s in ranked)
+        if best > left:
+            tradeoffs.append(
+                f"{policy_id} keeps only {format_inr(left)} of its sum insured for the rest of "
+                f"the policy year, versus {format_inr(best)} under another ordering."
+            )
+
+    assumptions = [
+        "All policy terms are synthetic assumptions (docs/PLAN.md §3), not real products.",
+        "Reimbursement filing windows and pre-admission intimation are assumed policy terms.",
+        "Deductible rollover means carry-over of met deductible within the same policy year, "
+        "in date-of-service order.",
+    ]
+    assumptions += sorted({s.assumption_note for s in schedules.values() if s.assumed})
+    return Recommendation(
+        strategy_id=top.strategy_id,
+        headline=headline,
+        reasons=reasons,
+        tradeoffs=tradeoffs,
+        assumptions=assumptions,
+    )
+
+
 def optimize(
     cases: list[ClaimCase],
     schedules: dict[str, PolicySchedule],
     accumulators: dict[str, Accumulators] | None = None,
 ) -> tuple[list[StrategyResult], Recommendation]:
     """Simulate every legal ordering combination and rank them; rank 1 is recommended."""
-    raise NotImplementedError("ordering optimizer is not implemented yet")
+    start = accumulators or start_of_year(schedules)
+    per_claim = [irdai_orderings(case, schedules) for case in cases]
+    if any(not options for options in per_claim):
+        raise ValueError("a claim has no policy that covers the patient")
+
+    by_claim = {case.claim_id: case for case in cases}
+    simulated = [
+        run_strategy(cases, schedules, {o.claim_id: o.sequence for o in combo}, start)
+        for combo in product(*per_claim)
+    ]
+
+    def key(strategy: StrategyResult):
+        return (
+            strategy.total_oop_paise,
+            strategy.upfront_cash_paise,
+            -sum(strategy.remaining_si_paise.values()),
+            -_own_policy_first(strategy, by_claim, schedules),
+            strategy.strategy_id,
+        )
+
+    ranked = []
+    for rank, strategy in enumerate(sorted(simulated, key=key), start=1):
+        convention = _own_policy_first(strategy, by_claim, schedules)
+        ranked.append(
+            strategy.model_copy(
+                update={
+                    "rank": rank,
+                    "rank_reasons": _rank_reasons(strategy, simulated, convention, len(cases)),
+                }
+            )
+        )
+    return ranked, _recommendation(ranked[0], ranked, schedules)

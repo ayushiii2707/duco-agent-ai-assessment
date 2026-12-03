@@ -173,7 +173,6 @@ def test_family_pays_6000_under_every_ordering(cases, schedules, pt_first, surge
     assert strategy.total_oop_paise == gx.FAMILY_OOP
 
 
-@pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="optimizer not implemented yet")
 def test_optimizer_recommends_plan_a_first_for_both_claims(cases, schedules):
     strategies, recommendation = optimize(cases, schedules)
     top = next(s for s in strategies if s.strategy_id == recommendation.strategy_id)
