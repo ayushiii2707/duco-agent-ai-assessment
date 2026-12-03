@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import anthropic
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from duco.config import get_settings
 
@@ -35,6 +35,14 @@ class LLMError(RuntimeError):
 
 class LLMCacheMiss(LLMError):
     """Offline mode is on and this exact request has no cached response."""
+
+
+class LLMUnavailable(LLMError):
+    """The API call failed after the SDK's own retries (rate limit, overload, network, 4xx)."""
+
+    def __init__(self, message: str, status_code: int | None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class LLMRefusal(LLMError):
@@ -135,13 +143,21 @@ def _call[T: BaseModel](
     if settings.offline:
         raise LLMCacheMiss(f"{schema.__name__}: no cached response {key[:12]} (offline mode)")
 
-    response = request(model)
+    try:
+        response = request(model)
+    except anthropic.APIError as exc:
+        status = getattr(exc, "status_code", None)
+        raise LLMUnavailable(f"{schema.__name__}: API call failed ({exc})", status) from exc
+    # Stop reasons first: a truncated or refused reply is partial JSON, not a schema mismatch.
     if response.stop_reason == "refusal":
         details = response.stop_details
         raise LLMRefusal(getattr(details, "category", None), getattr(details, "explanation", None))
     if response.stop_reason == "max_tokens":
         raise LLMError(f"{schema.__name__}: reply truncated at {MAX_TOKENS} tokens")
-    result = parse(response)
+    try:
+        result = parse(response)
+    except ValidationError as exc:
+        raise LLMError(f"{schema.__name__}: reply did not match the schema") from exc
     if result is None:
         raise LLMError(f"{schema.__name__}: reply did not match the schema")
 
@@ -182,18 +198,30 @@ def structured[T: BaseModel](
     """Ask the model for output matching `schema`, served from the disk cache when possible.
 
     `content` holds Anthropic content blocks (see `text_block`, `image_block`, `pdf_block`).
-    Raises `LLMCacheMiss` offline, `LLMRefusal` on a decline, `LLMError` on a truncated or
-    unparseable reply. Nothing is cached unless the reply validated against `schema`.
+    Every failure is an `LLMError`: `LLMCacheMiss` offline, `LLMRefusal` on a decline,
+    `LLMUnavailable` when the API call fails, plain `LLMError` on a truncated or non-matching
+    reply. Nothing is cached unless the reply validated against `schema`.
+
+    Uses `create()` rather than `parse()`: `parse()` validates before returning, so a reply
+    cut off at max_tokens would surface as a bare pydantic error instead of a stop reason.
     """
+    if any(block.get("citations", {}).get("enabled") for block in content):
+        raise ValueError("citations can't be combined with structured output; use cited()")
+    output_format = {"type": "json_schema", "schema": anthropic.transform_schema(schema)}
+
+    def parse(response: Any) -> T:
+        text = "".join(block.text for block in response.content if block.type == "text")
+        return schema.model_validate_json(text)
+
     return _call(
         schema,
         system=system,
         content=content,
         model=model,
-        request=lambda m: _client().beta.messages.parse(
-            **_messages(system, content, m), output_format=schema
+        request=lambda m: _client().beta.messages.create(
+            **_messages(system, content, m), output_config={"format": output_format}
         ),
-        parse=lambda response: response.parsed_output,
+        parse=parse,
     )
 
 
