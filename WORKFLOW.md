@@ -166,6 +166,18 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 20. Read each bill image twice and let arithmetic decide
+**What:**
+- Before reading, a photographed page is found by its print rather than its brightness, so a blank sheet lying under it is no longer mistaken for the page. A flat scan is only straightened.
+- The first reading is told which fields to find. The second just transcribes every label and every priced cell, so it doesn't know what the first one is looking for. A value counts as confirmed only when both readings saw it.
+- Code then checks the money: the lines add up to the total, the total matches the amount written in words, the number of physiotherapy sessions billed matches the session log, and every printed weekday matches its date.
+- On the estimate, both readings must agree on which bed category is ringed by hand. The single-room column adds up correctly on its own, so arithmetic alone would not catch that mistake; the hand mark and the amount in words do.
+- A failed check is retried with a hint to the first reading only. A disagreement between the two readings goes to a person.
+
+**Why:** A model's confidence in its own reading is not a reliable signal. Two independent readings plus sums that must add up are signals that can be checked.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -179,4 +191,5 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How do you know an extracted fact is real?** Its quote must appear in the document text, its page comes from the document, and an independent second reading must find it too, or a person checks it.
 - **If out-of-pocket is the same either way, how do you pick the order?** Ties break on cash paid upfront (cashless at a network hospital), then on how much cover each family keeps for the rest of the year.
 - **How do you test failure handling without a real insurer?** The mock insurers fail on cue from a named scenario or a seed, so a timeout, an outage or a document query happens on the same call every run, and tests check that the agent retries, recovers or hands over to a person.
+- **How do you stop the agent reading the wrong column of a bill?** A second, unguided reading must agree on which column is marked by hand, and the total must match the amount written in words. The wrong column can add up perfectly, so arithmetic alone is not enough.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
