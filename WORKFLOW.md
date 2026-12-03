@@ -98,6 +98,15 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Why:** AI models code from memory poorly (34–50% exact). Restricting the choice to retrieved table entries, then checking it, turns coding into a verifiable step.
 
+### 13. One gateway for every AI call
+**What:**
+- All model calls go through `duco/llm.py`. It asks for output in a fixed Pydantic shape and validates the reply before anything uses it.
+- Every reply is saved to a local cache keyed by exactly what was asked, so the demo and tests replay answers without calling the API. Tests always run in offline mode, so a missing cache entry is an error, never a paid call.
+- If a safety filter declines a request, the API retries on a recommended fallback model; a final decline is raised with its category so the agent can route the case to a person.
+- The model stays Claude Sonnet 5.5, as the plan chose, and can be changed in one setting.
+
+**Why:** One place to control cost, caching and failure handling. Graders can rerun the whole pipeline offline and get identical results.
+
 ---
 
 ## Quick revision: questions to be ready for
