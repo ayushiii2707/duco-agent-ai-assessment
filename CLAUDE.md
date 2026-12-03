@@ -26,5 +26,9 @@ After every meaningful step, append a numbered entry to [WORKFLOW.md](WORKFLOW.m
 - Secrets (API keys, tokens) live only in `.env` or local git config. Never commit them.
 
 ## Commands
-The toolchain arrives with the scaffold PR; update this section when it lands.
-- `scripts/setup-dev.sh`: one-time clone setup
+- `scripts/setup-dev.sh`: one-time clone setup (git hooks)
+- `uv sync`: install Python 3.13 and every dependency from `uv.lock`
+- `uv run python -m duco run`: run the agent on the case; prints the summary and writes `runs/<id>/trace.jsonl`
+- `uv run pytest`: all tests (`tests/golden` holds the PLAN §4 numbers; strict xfail until the COB engine exists)
+- `uv run ruff check && uv run ruff format --check`: lint and format, as CI runs them
+- Fixtures for building a module before its upstream exists: `tests/fixtures/` (loaders in `tests/conftest.py`)

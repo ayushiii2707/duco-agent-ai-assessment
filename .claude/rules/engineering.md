@@ -39,6 +39,6 @@
 - All people, providers and policy numbers are fictional mock data.
 
 ## Code style
-- Python 3.12, type hints everywhere, Pydantic v2 models for data crossing module boundaries.
+- Python 3.13, type hints everywhere, Pydantic v2 models for data crossing module boundaries.
 - `ruff` for lint and format, `pytest` for tests. Keep comments sparse; explain *why*, not *what*.
 - Secrets go in `.env` (gitignored). Read them via `duco/config.py`.

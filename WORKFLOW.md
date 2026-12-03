@@ -66,6 +66,19 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 **What:** This file, plus a rule in `CLAUDE.md` to add an entry after every meaningful step.
 **Why:** Reviewers can follow the process, and it doubles as a revision sheet.
 
+### 10. Built the scaffold as a tracer bullet
+**What:**
+- One toolchain (uv, Python 3.13, ruff, pytest) with every dependency the plan needs declared up front.
+- The shared data contracts in `duco/schemas.py`: money is strict integer paise, so a float or negative amount is rejected rather than rounded.
+- The two assumed policy schedules as JSON, tested row by row against the plan.
+- Sample case and strategy data matching the hand-computed numbers, checked against the settlement invariants.
+- One test per hand-computed number. They are marked "expected to fail" until the settlement engine exists, but only for "not implemented", so a wrong number still fails.
+- A stub agent graph that runs end to end and writes every step and routing decision, with its reason, to a tamper-evident trace.
+- CI runs lint and tests, and checks PR titles and commit messages with the same script as the local hook.
+
+**Why:** Both halves of the system can now be built in parallel against fixed contracts and sample data, and `python -m duco run` works from day one.
+**Human call:** Python 3.13 instead of 3.12, because 3.12 isn't installed locally.
+
 ---
 
 ## Quick revision: questions to be ready for
@@ -75,4 +88,6 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **Why does the order not change out-of-pocket?** Each insurer works out its share independently, so the total covered is the same either way. The order only changes cashless eligibility, cash paid upfront, and which policy's cover gets used.
 - **How do you keep the maths right?** Integer paise, a deterministic engine, hand-computed test cases, invariant checks, and a cross-check against the mock insurer's own calculation.
 - **How do you avoid wrong medical codes?** The AI picks only from codes retrieved from a local table, a validator rejects anything not in it, and low-confidence picks go to a human.
+- **How can every module start before the ones it depends on exist?** Shared contracts are frozen first, and sample data that matches the hand-computed answers stands in for missing modules. The expected-answer tests are written before the engine, so it is built test-first.
+- **How do you know the trace is trustworthy?** Each event's hash covers the previous event's hash, so editing or deleting a line breaks the chain.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.

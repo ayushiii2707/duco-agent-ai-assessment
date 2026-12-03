@@ -213,7 +213,7 @@ final_answer
   - English + Hindi (Devanagari) via edge-tts (`en-IN`, `hi-IN` voices). A pre-rendered MP3 is committed so the demo works offline.
 
 ### 5.7 Stack
-Python 3.12 · LangGraph (pinned; verify APIs against the installed version) · Pydantic v2 · Anthropic SDK (default `claude-sonnet-5-5`, configurable, all calls through `duco/llm.py` with an on-disk cache so tests run offline) · OpenCV · pypdf · pytesseract · FastAPI · Plotly · Jinja2 + WeasyPrint · textstat · edge-tts · Streamlit · pytest + ruff · uv. Mock inputs use Pillow + Augraphy + a handwriting font, with a fixed seed.
+Python 3.13 · uv (all dependencies declared in the scaffold) · LangGraph (pinned; verify APIs against the installed version) · Pydantic v2 · Anthropic SDK (default `claude-sonnet-5-5`, configurable, all calls through `duco/llm.py` with an on-disk cache so tests run offline) · OpenCV · pypdf · pytesseract · FastAPI · Plotly · Jinja2 + WeasyPrint · textstat · edge-tts · Streamlit · pytest + ruff · uv. Mock inputs use Pillow + Augraphy + a handwriting font, with a fixed seed.
 
 ---
 
@@ -222,7 +222,7 @@ Python 3.12 · LangGraph (pinned; verify APIs against the installed version) · 
 duco/
   schemas.py      contracts shared by every module
   config.py, llm.py
-  graph/          state.py, build.py, nodes/, trace.py
+  graph/          build.py, nodes/, trace.py   (AgentState lives in schemas.py)
   perception/     preprocess.py, vision.py, pdf.py, reconcile.py
   clinical/       codes.py, data/{icd10cm,who_icd10,cpt_subset,crosswalk}.json
   insurers/       api.py, client.py, plans/{plan_a,plan_b}.json
