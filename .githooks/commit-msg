@@ -1,0 +1,13 @@
+#!/bin/sh
+# Enforce Conventional Commits on the subject line.
+subject=$(head -n1 "$1")
+case "$subject" in
+  Merge\ *|Revert\ *|fixup!\ *|squash!\ *) exit 0 ;;
+esac
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: [^ ].{0,71}$'
+if ! printf '%s' "$subject" | grep -Eq "$pattern"; then
+  echo "Commit message must follow Conventional Commits (max 72 chars):" >&2
+  echo "  <type>(<scope>): <summary>   e.g. feat(cob): apply non-duplication rule" >&2
+  echo "Got: $subject" >&2
+  exit 1
+fi
