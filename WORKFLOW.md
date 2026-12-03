@@ -178,6 +178,18 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 22. Wrote the pre-auth letters from checked facts, then checked the letters
+**What:**
+- Each insurer gets its own letter for the planned surgery. The insurer that pays first gets a cashless request. The other gets notice of the admission and a request to pay the balance later.
+- No AI writes the letters. Amounts come from the settlement engine, codes from the code tables, injury details and MRI findings from the readers' verified quotes, and regulation text from a new registry. The registry holds only quotes that were checked against IRDAI's own documents, each with its source and paragraph.
+- Anything the documents don't say, such as knee examination results or the surgeon's registration number, is left as a highlighted gap for the surgeon to fill in.
+- A 14-point checklist based on the IRDAI cashless request form then checks each letter: both policies named, each insurer's role, valid codes, MRI quotes word for word against the PDF, no invented examination results, an itemised estimate that adds up, amounts matching the engine, only recorded regulations, assumptions labelled. Each check has a test where it must fail.
+- An AI reviewer reads the clinical sections as a second opinion. Anything it flags must quote the letter word for word, it never edits the letter, and what it flags goes to a person.
+
+**Why:** A pre-auth letter is a legal and medical document, so a fact that sounds right but isn't is worse than a gap. Building it only from checked parts, then checking the result, keeps every sentence traceable.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -192,4 +204,5 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **If out-of-pocket is the same either way, how do you pick the order?** Ties break on cash paid upfront (cashless at a network hospital), then on how much cover each family keeps for the rest of the year.
 - **How do you test failure handling without a real insurer?** The mock insurers fail on cue from a named scenario or a seed, so a timeout, an outage or a document query happens on the same call every run, and tests check that the agent retries, recovers or hands over to a person.
 - **How do you stop the agent reading the wrong column of a bill?** A second, unguided reading must agree on which column is marked by hand, and the total must match the amount written in words. The wrong column can add up perfectly, so arithmetic alone is not enough.
+- **How do you stop a letter inventing medical facts?** It is assembled only from checked parts, gaps stay as marked gaps for the surgeon, and a checklist tests every quote against the MRI report and flags any examination finding nobody recorded.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
