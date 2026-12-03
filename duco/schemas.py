@@ -446,7 +446,10 @@ class SettlementStep(Contract):
     """First: independent payable. Second: min(balance, independent payable)."""
     cashless: bool
     filing_deadline: date | None = None
-    """Reimbursement filing deadline under the assumed policy terms; None when cashless."""
+    """Reimbursement filing deadline under the assumed policy terms.
+
+    None when cashless, or when the claim is planned and has no discharge date yet.
+    """
     reasons: list[str] = Field(default_factory=list)
 
 
@@ -594,6 +597,7 @@ class AgentState(Contract):
     run_id: str
     user_query: str = ""
     task_plan: TaskPlan | None = None
+    people: list[Person] = Field(default_factory=list)
     documents: list[SourceDocument] = Field(default_factory=list)
     extractions: dict[str, DocumentExtraction] = Field(default_factory=dict)
     """Keyed by doc_id."""
