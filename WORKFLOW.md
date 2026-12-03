@@ -107,6 +107,16 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Why:** One place to control cost, caching and failure handling. Graders can rerun the whole pipeline offline and get identical results.
 
+### 14. Read the MRI twice and checked every quote
+**What:**
+- The MRI is read in two independent ways: a structured reading (facts and findings, each with a quote) and a separate citations reading, where the AI must point to the exact text. They can't be one request, so they are two calls.
+- Code checks every quote against the PDF's own text and takes the page number from the PDF, not from the AI. An invented quote scores zero and triggers a retry.
+- Confidence comes from agreement: 1.0 when both readings found the same finding, 0.6 when only the quote checks out. Disagreement between the readings goes to a person rather than looping.
+- From the voice note, the AI writes a task plan (which outputs, which languages). Code checks it against the words actually spoken: a requested output the plan forgot triggers a retry, and an output nobody asked for goes to a person.
+- The AI's replies use lists, not free-form keys, because the structured-output format drops free-form keys silently. This was found by reading the SDK, before any paid call.
+
+**Why:** Grounded evidence and two-pass agreement are more trustworthy than the AI rating its own confidence, and the task plan decides which parts of the agent run.
+
 ---
 
 ## Quick revision: questions to be ready for
@@ -119,4 +129,5 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How can every module start before the ones it depends on exist?** Shared contracts are frozen first, and sample data that matches the hand-computed answers stands in for missing modules. The expected-answer tests are written before the engine, so it is built test-first.
 - **How do you know the trace is trustworthy?** Each event's hash covers the previous event's hash, so editing or deleting a line breaks the chain.
 - **How do you know the mock documents are consistent?** One content spec generates them, and tests compare it with the sample case data that the expected answers are built on.
+- **How do you know an extracted fact is real?** Its quote must appear in the document text, its page comes from the document, and an independent second reading must find it too, or a person checks it.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
