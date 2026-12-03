@@ -8,6 +8,7 @@ import pytest
 from PIL import Image
 from pypdf import PdfReader
 
+from duco.config import REPO_ROOT
 from scripts import generate_inputs as gen
 from tests.conftest import load_fixture
 
@@ -86,3 +87,9 @@ def test_transcript_carries_every_intent(generated):
 def test_images_fit_the_vision_input_limit(generated, kind, size):
     image = Image.open(generated[kind])
     assert image.size == size and max(image.size) <= 2576
+
+
+def test_text_inputs_are_reproducible(generated):
+    for kind in ("mri_report", "voice_transcript"):
+        committed = REPO_ROOT / "inputs" / generated[kind].name
+        assert committed.read_bytes() == generated[kind].read_bytes()
