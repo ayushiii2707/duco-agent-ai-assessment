@@ -285,6 +285,8 @@ class LineItem(Contract):
     icd10cm: list[str] = Field(default_factory=list)
     who_icd10: list[str] = Field(default_factory=list)
     units: int = 1
+    """Quantity as billed, e.g. 14 sessions. Time-based CPT units (97110 per 15 minutes)
+    are derived by `duco.clinical.codes.time_based_units`, never stored here."""
     amount_paise: Paise
     """Line total with units already applied."""
     dates_of_service: list[date] = Field(default_factory=list)
