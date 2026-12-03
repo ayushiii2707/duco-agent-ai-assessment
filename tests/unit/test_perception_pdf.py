@@ -1,0 +1,129 @@
+"""MRI extraction against the real mock PDF, with fake model readings."""
+
+import pytest
+
+from duco import llm
+from duco.perception import pdf
+from duco.schemas import (
+    DocumentKind,
+    DocumentReading,
+    Modality,
+    QuotedField,
+    Severity,
+    SourceDocument,
+    TraceEventType,
+)
+
+DOC = SourceDocument(
+    doc_id="mri_report",
+    kind=DocumentKind.MRI_REPORT,
+    modality=Modality.PDF,
+    path="inputs/mri_report.pdf",
+)
+ACL = (
+    "Complete tear of the anterior cruciate ligament in its mid-substance, with "
+    "discontinuity of fibres and a lax, wavy residual stump."
+)
+MENISCUS = (
+    "Oblique tear of the posterior horn of the medial meniscus extending to the inferior "
+    "articular surface."
+)
+IMPRESSION_1 = "Complete tear of the anterior cruciate ligament, right knee."
+IMPRESSION_2 = "Oblique tear of the posterior horn of the medial meniscus, right knee."
+
+
+def _f(name, value, quote):
+    return QuotedField(name=name, value=value, evidence_quote=quote)
+
+
+FIELDS = [
+    _f("patient_name", "Aarav Sen", "Patient: Aarav Sen"),
+    _f("scan_date", "12/11/2026", "Date of scan: 12/11/2026"),
+    _f("study", "MRI RIGHT KNEE (non-contrast), 3.0 T", "MRI RIGHT KNEE (non-contrast), 3.0 T"),
+    _f("laterality", "right", "MRI RIGHT KNEE"),
+    _f(
+        "injury_mechanism",
+        "Twisting injury to the right knee while playing football",
+        "Twisting injury to the right knee while playing football on 08/11/2026.",
+    ),
+]
+FINDINGS = [
+    _f("anterior cruciate ligament", "complete tear", ACL),
+    _f("medial meniscus", "oblique tear of the posterior horn", MENISCUS),
+    _f("impression 1", "complete ACL tear, right knee", IMPRESSION_1),
+    _f("impression 2", "medial meniscus tear, right knee", IMPRESSION_2),
+]
+
+
+class Fakes:
+    def __init__(self, reading, cited_texts):
+        self.reading = reading
+        self.passages = [
+            llm.CitedPassage(claim=t, cited_text=t, document_index=0, page=None)
+            for t in cited_texts
+        ]
+        self.calls = {}
+
+    def structured(self, **kwargs):
+        self.calls["structured"] = kwargs
+        return self.reading
+
+    def cited(self, **kwargs):
+        self.calls["cited"] = kwargs
+        return self.passages
+
+
+def _read(fields=FIELDS, findings=FINDINGS, cited=(ACL, MENISCUS, IMPRESSION_1, IMPRESSION_2)):
+    fakes = Fakes(DocumentReading(fields=list(fields), findings=list(findings)), cited)
+    return pdf.read_mri(DOC, structured=fakes.structured, cited=fakes.cited), fakes
+
+
+def _checks(result):
+    return {(i.check, i.severity) for i in result.issues}
+
+
+def test_agreeing_readings_are_fully_verified():
+    result, _ = _read()
+    ex = result.extraction
+    assert result.issues == []
+    assert ex.passes_agree and ex.confidence == 1.0
+    assert [f.page for f in ex.findings] == [1, 1, 2, 2]
+    assert ex.fields["laterality"].page == 1 and ex.fields["laterality"].confidence == 1.0
+    assert [e.event for e in result.trace] == [TraceEventType.TOOL_CALL] * 2 + [
+        TraceEventType.DECISION
+    ]
+
+
+def test_calls_send_the_pdf_and_only_the_cited_reading_enables_citations():
+    _, fakes = _read()
+    assert fakes.calls["structured"]["schema"] is DocumentReading
+    structured_doc = fakes.calls["structured"]["content"][0]
+    cited_doc = fakes.calls["cited"]["content"][0]
+    assert structured_doc["source"]["media_type"] == "application/pdf"
+    assert "citations" not in structured_doc and cited_doc["citations"] == {"enabled": True}
+
+
+def test_an_invented_quote_is_an_error_with_zero_confidence():
+    invented = _f("impression 3", "ACL rupture", "Grade III ACL rupture with instability.")
+    result, _ = _read(findings=[*FINDINGS, invented])
+    assert ("evidence_quote", Severity.ERROR) in _checks(result)
+    assert result.extraction.findings[-1].confidence == 0.0
+    assert result.extraction.confidence == 0.0
+
+
+def test_a_missing_required_field_is_an_error():
+    result, _ = _read(fields=[f for f in FIELDS if f.name != "laterality"])
+    assert _checks(result) == {("required_field", Severity.ERROR)}
+
+
+def test_a_finding_the_cited_reading_missed_goes_to_review():
+    result, _ = _read(cited=(ACL, IMPRESSION_1, IMPRESSION_2))
+    assert _checks(result) == {("second_reading", Severity.WARNING)}
+    assert not result.extraction.passes_agree
+    assert result.extraction.findings[1].confidence == pytest.approx(0.6)
+
+
+def test_a_finding_the_structured_reading_missed_goes_to_review():
+    result, _ = _read(findings=FINDINGS[:3])
+    assert _checks(result) == {("missed_finding", Severity.WARNING)}
+    assert not result.extraction.passes_agree
