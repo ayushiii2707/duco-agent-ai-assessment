@@ -16,5 +16,6 @@
 - [ ] No money computed by an LLM; amounts in paise via `duco/cob`
 - [ ] New agent behaviour is visible in the run trace
 - [ ] Policy-term changes come with recomputed golden values (PLAN.md §4)
+- [ ] WORKFLOW.md has an entry if this PR made a decision or changed the plan
 - [ ] No secrets (tokens, API keys, `.env`) in code, commits, or this description
 - [ ] Reviewed before merge

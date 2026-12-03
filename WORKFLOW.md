@@ -1,0 +1,78 @@
+# Workflow Log
+
+How DuCO-Agent was built: what we did, why we did it, and where a human made the call. Newest entries go at the bottom. The full design is in [docs/PLAN.md](docs/PLAN.md), and the big decisions are in [docs/adr/](docs/adr/).
+
+---
+
+### 1. Set up guardrails before writing any code
+**What:** Feature branches only, Conventional Commits, a PR template, and git hooks that block commits and pushes to `main` and reject badly formatted commit messages. `main` starts with a single README commit, because a pull request needs a base branch to merge into.
+**Why:** Commit hygiene and the PR workflow are evaluated. Hooks enforce the rules automatically instead of relying on memory.
+
+### 2. Kept secrets out of the repository
+**What:** The access token lives only in local git config. Personal credential helpers are switched off for this repo, and the rules forbid tokens in files, commits or PRs.
+**Why:** GitHub automatically revokes a token that gets pushed, and a leaked token is a security risk.
+
+### 3. Wrote a first plan, then stepped back
+**What:** A first architecture plan was drafted quickly.
+**Human call:** It rested on assumptions rather than research, so we paused before writing code.
+**Why:** Fixing a plan is much cheaper than fixing code.
+
+### 4. Researched in parallel
+**What:** Three research agents ran at the same time:
+1. how companies and open-source projects handle coordination of benefits and prior authorization, plus agent-architecture best practice;
+2. Indian (IRDAI) and US (NAIC) insurance rules and the medical codes;
+3. document extraction, medical coding accuracy, and output design.
+
+**Key findings:**
+- Nobody has published a coordination-of-benefits agent, so this is open ground.
+- In India the policyholder *chooses* which insurer pays first. The US "who pays first" rules don't apply.
+- LLMs get medical codes exactly right only 34–50% of the time unless they check against a code table.
+- The industry pattern: AI gathers the facts, deterministic rules do the maths, humans handle exceptions.
+
+### 5. Looked for existing skills before writing our own
+**What:** Searched public skill registries and GitHub, and read the candidates: AWS's healthcare coordination-of-benefits skill, Anthropic's healthcare coding skills, LangChain's agent skill, and Matt Pocock's engineering skills.
+**Human call:** The LangChain skill's freshness and publisher were questioned, so we checked. It is official and recent, but it steers toward a higher-level abstraction that would hide the step-by-step graph we want to show. Dropped.
+**Decision:** Install nothing external. Write two project skills, `cob-india` and `clinical-coding`, from the research. Borrow two ideas: the PR template's summary/evidence/merge-danger sections, and ADRs.
+**Why:** Public skills were US-focused or relied on tools we don't have, and every external skill costs context and needs to be trusted.
+
+### 6. Redesigned around Indian rules
+**What changed:**
+| Before | After |
+|---|---|
+| US rule for "who pays first" | The policyholder chooses (IRDAI). The US rule is shown only as a labelled comparison. |
+| Second plan pays only the difference over the first plan's payment (a US method) | Second plan settles the balance under its own terms: `min(balance left, what it would pay on its own)` |
+| Promised a ₹94,000 saving from the right claim order | Out-of-pocket is the same (₹6,000) whichever order is used. Order changes **cash paid upfront** (₹49,500 cashless vs ₹4,50,000) and how much cover is left. |
+| "Coinsurance", pre-auth per code | "Co-pay", pre-auth per hospital admission |
+| US diagnosis codes only | US codes plus the WHO ICD-10 codes that Indian forms use |
+
+**Why:** The case is set in Mumbai. Using Indian rules and explaining honestly where the order does and doesn't matter is more correct than an impressive-looking number.
+
+### 7. Verified before publishing
+**What:**
+- A separate script recomputed every expected rupee amount from the policy terms. All four claim orderings matched the plan.
+- **Human call:** Re-check the regulation quotes against IRDAI's own documents before pushing. This found that a 2020 circular we were quoting had been **repealed in 2024**. We corrected the citations and turned the repealed rules into clearly labelled policy assumptions.
+
+**Why:** Compliance is evaluated, and one source had contradicted another, which is a warning sign. Every regulatory quote now points to a current primary source.
+
+### 8. Recorded the big decisions as ADRs
+**What:**
+- [ADR-0001](docs/adr/0001-single-stategraph-agent.md): one LangGraph graph, not a team of agents.
+- [ADR-0002](docs/adr/0002-irdai-first-cob-model.md): Indian rules first.
+- [ADR-0003](docs/adr/0003-deterministic-money-engine.md): all money is computed by tested code, never by the AI.
+
+**Why:** Reviewers can see why each choice was made, not just what was built.
+
+### 9. Started this log
+**What:** This file, plus a rule in `CLAUDE.md` to add an entry after every meaningful step.
+**Why:** Reviewers can follow the process, and it doubles as a revision sheet.
+
+---
+
+## Quick revision: questions to be ready for
+- **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
+- **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
+- **Who pays first?** In India, whichever insurer the policyholder chooses. The other insurer settles the balance under its own policy terms.
+- **Why does the order not change out-of-pocket?** Each insurer works out its share independently, so the total covered is the same either way. The order only changes cashless eligibility, cash paid upfront, and which policy's cover gets used.
+- **How do you keep the maths right?** Integer paise, a deterministic engine, hand-computed test cases, invariant checks, and a cross-check against the mock insurer's own calculation.
+- **How do you avoid wrong medical codes?** The AI picks only from codes retrieved from a local table, a validator rejects anything not in it, and low-confidence picks go to a human.
+- **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
