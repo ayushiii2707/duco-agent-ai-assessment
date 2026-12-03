@@ -79,6 +79,15 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 **Why:** Both halves of the system can now be built in parallel against fixed contracts and sample data, and `python -m duco run` works from day one.
 **Human call:** Python 3.13 instead of 3.12, because 3.12 isn't installed locally.
 
+### 11. Generated realistic mock inputs from one content spec
+**What:**
+- A seeded script renders all four documents from one content spec: a skewed scanned invoice, a phone photo of the surgeon's estimate (perspective, uneven light, shadow), a two-page MRI PDF and a voice-note transcript.
+- Tests check the spec against the sample case data, so the documents, sample data and hand-computed answers can't drift apart.
+- Realism choices: no medical codes are printed (Indian bills don't carry them, so the agent must infer them), the admission date and surgeon's notes are handwritten, and the MRI states the side ("right knee") so nothing has to be guessed.
+- The MRI PDF has a real text layer, so every quoted finding can be checked against the document and cited by page.
+
+**Why:** Multi-modal extraction is graded. Inputs that are slightly messy, but consistent with known answers, test the extraction properly and keep the end-to-end numbers verifiable.
+
 ---
 
 ## Quick revision: questions to be ready for
@@ -90,4 +99,5 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How do you avoid wrong medical codes?** The AI picks only from codes retrieved from a local table, a validator rejects anything not in it, and low-confidence picks go to a human.
 - **How can every module start before the ones it depends on exist?** Shared contracts are frozen first, and sample data that matches the hand-computed answers stands in for missing modules. The expected-answer tests are written before the engine, so it is built test-first.
 - **How do you know the trace is trustworthy?** Each event's hash covers the previous event's hash, so editing or deleting a line breaks the chain.
+- **How do you know the mock documents are consistent?** One content spec generates them, and tests compare it with the sample case data that the expected answers are built on.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
