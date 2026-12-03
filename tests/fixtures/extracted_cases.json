@@ -1,0 +1,180 @@
+{
+  "people": [
+    {
+      "person_id": "priya-sen",
+      "full_name": "Priya Sen"
+    },
+    {
+      "person_id": "aarav-sen",
+      "full_name": "Aarav Sen"
+    }
+  ],
+  "documents": [
+    {
+      "doc_id": "pt_invoice",
+      "kind": "pt_invoice",
+      "modality": "image",
+      "path": "inputs/pt_invoice.png"
+    },
+    {
+      "doc_id": "mri_report",
+      "kind": "mri_report",
+      "modality": "pdf",
+      "path": "inputs/mri_report.pdf"
+    },
+    {
+      "doc_id": "surgeon_estimate",
+      "kind": "surgeon_estimate",
+      "modality": "image",
+      "path": "inputs/surgeon_estimate.jpg"
+    },
+    {
+      "doc_id": "voice_transcript",
+      "kind": "voice_transcript",
+      "modality": "text",
+      "path": "inputs/voice_transcript.txt"
+    }
+  ],
+  "cases": [
+    {
+      "claim_id": "CLM-PT-PRIYA",
+      "patient_id": "priya-sen",
+      "setting": "opd",
+      "description": "Outpatient physiotherapy for chronic low back pain",
+      "service_dates": [
+        "2026-10-05",
+        "2026-10-09",
+        "2026-10-12",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-23",
+        "2026-10-26",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-06",
+        "2026-11-09",
+        "2026-11-13",
+        "2026-11-16",
+        "2026-11-20"
+      ],
+      "line_items": [
+        {
+          "line_id": "PT-1",
+          "description": "Physiotherapy evaluation, low complexity",
+          "cpt": "97161",
+          "icd10cm": [
+            "M54.50",
+            "G89.29"
+          ],
+          "who_icd10": [
+            "M54.5"
+          ],
+          "units": 1,
+          "amount_paise": 200000,
+          "dates_of_service": [
+            "2026-10-05"
+          ]
+        },
+        {
+          "line_id": "PT-2",
+          "description": "Therapeutic exercise session",
+          "cpt": "97110",
+          "icd10cm": [
+            "M54.50",
+            "G89.29"
+          ],
+          "who_icd10": [
+            "M54.5"
+          ],
+          "units": 14,
+          "amount_paise": 2800000,
+          "dates_of_service": [
+            "2026-10-05",
+            "2026-10-09",
+            "2026-10-12",
+            "2026-10-16",
+            "2026-10-19",
+            "2026-10-23",
+            "2026-10-26",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-06",
+            "2026-11-09",
+            "2026-11-13",
+            "2026-11-16",
+            "2026-11-20"
+          ]
+        }
+      ],
+      "total_paise": 3000000,
+      "provider": {
+        "provider_id": "PRV-PHYSIO-001",
+        "name": "Bandstand Physiotherapy Centre",
+        "city": "Mumbai",
+        "network_status": {
+          "PLAN-A": "out_of_network",
+          "PLAN-B": "out_of_network"
+        }
+      },
+      "source_doc_ids": [
+        "pt_invoice"
+      ]
+    },
+    {
+      "claim_id": "CLM-SURG-AARAV",
+      "patient_id": "aarav-sen",
+      "setting": "inpatient",
+      "description": "Planned arthroscopic ACL reconstruction with medial meniscectomy, right knee",
+      "planned_date": "2026-12-15",
+      "length_of_stay_days": 2,
+      "room_category": "Twin sharing (within package)",
+      "room_rent_per_day_paise": 250000,
+      "line_items": [
+        {
+          "line_id": "SURG-1",
+          "description": "Arthroscopic ACL reconstruction, package",
+          "cpt": "29888",
+          "icd10cm": [
+            "S83.511A"
+          ],
+          "who_icd10": [
+            "S83.5"
+          ],
+          "amount_paise": 35000000,
+          "dates_of_service": [
+            "2026-12-15"
+          ]
+        },
+        {
+          "line_id": "SURG-2",
+          "description": "Arthroscopic medial meniscectomy",
+          "cpt": "29881",
+          "icd10cm": [
+            "S83.241A"
+          ],
+          "who_icd10": [
+            "S83.2"
+          ],
+          "amount_paise": 10000000,
+          "dates_of_service": [
+            "2026-12-15"
+          ]
+        }
+      ],
+      "total_paise": 45000000,
+      "provider": {
+        "provider_id": "PRV-HOSP-001",
+        "name": "Seaview Orthopaedic & Sports Injury Hospital",
+        "city": "Mumbai",
+        "network_status": {
+          "PLAN-A": "in_network",
+          "PLAN-B": "out_of_network"
+        }
+      },
+      "source_doc_ids": [
+        "surgeon_estimate",
+        "mri_report"
+      ]
+    }
+  ]
+}
