@@ -1,0 +1,140 @@
+"""Wires the StateGraph (PLAN §5.1). Every node and routing decision is written to the trace."""
+
+import secrets
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+
+from duco.config import get_settings
+from duco.graph.nodes import stubs as n
+from duco.graph.trace import TraceWriter
+from duco.schemas import AgentState, TaskPlan, TraceEventType
+
+NodeFn = Callable[[AgentState], dict[str, Any]]
+RouterFn = Callable[[AgentState], tuple[str, str]]
+
+NODES: dict[str, NodeFn] = {
+    "intake_router": n.intake_router,
+    "extract": n.extract,
+    "verify_extraction": n.verify_extraction,
+    "clinical_code": n.clinical_code,
+    "verify_codes": n.verify_codes,
+    "fetch_coverage": n.fetch_coverage,
+    "plan_orderings": n.plan_orderings,
+    "adjudicate": n.adjudicate,
+    "validate_math": n.validate_math,
+    "human_review": n.human_review,
+    "draft_letter": n.draft_letter,
+    "critique_letter": n.critique_letter,
+    "approval_gate": n.approval_gate,
+    "submit_preauth": n.submit_preauth,
+    "handle_query": n.handle_query,
+    "render_outputs": n.render_outputs,
+    "final_answer": n.final_answer,
+}
+
+
+def _traced_node(name: str, fn: NodeFn, tracer: TraceWriter) -> NodeFn:
+    def node(state: AgentState) -> dict[str, Any]:
+        events = [tracer.emit(TraceEventType.NODE_ENTER, node=name)]
+        try:
+            update = dict(fn(state))
+        except Exception as exc:
+            tracer.emit(TraceEventType.ERROR, node=name, reason=repr(exc))
+            raise
+        events += [tracer.stamp(draft, node=name) for draft in update.pop("trace", [])]
+        events.append(
+            tracer.emit(TraceEventType.NODE_EXIT, node=name, detail={"updated": sorted(update)})
+        )
+        return {**update, "trace": events}
+
+    return node
+
+
+def _traced_router(name: str, fn: RouterFn, tracer: TraceWriter) -> Callable[[AgentState], str]:
+    def route(state: AgentState) -> str:
+        choice, reason = fn(state)
+        tracer.emit(TraceEventType.DECISION, node=name, reason=reason, detail={"next": choice})
+        return choice
+
+    return route
+
+
+def build_graph(tracer: TraceWriter) -> CompiledStateGraph:
+    graph = StateGraph(AgentState)
+    for name, fn in NODES.items():
+        graph.add_node(name, _traced_node(name, fn, tracer))
+
+    def branch(source: str, router: RouterFn, targets: dict[str, str]) -> None:
+        graph.add_conditional_edges(source, _traced_router(source, router, tracer), targets)
+
+    graph.add_edge(START, "intake_router")
+    graph.add_edge("intake_router", "extract")
+    graph.add_edge("extract", "verify_extraction")
+    branch(
+        "verify_extraction",
+        n.route_after_check("extract"),
+        {"pass": "clinical_code", "retry": "extract", "human_review": "human_review"},
+    )
+    graph.add_edge("clinical_code", "verify_codes")
+    branch(
+        "verify_codes",
+        n.route_after_check("clinical_code"),
+        {"pass": "fetch_coverage", "retry": "clinical_code", "human_review": "human_review"},
+    )
+    graph.add_edge("fetch_coverage", "plan_orderings")
+    graph.add_edge("plan_orderings", "adjudicate")
+    graph.add_edge("adjudicate", "validate_math")
+    branch(
+        "validate_math",
+        n.route_after_check("adjudicate"),
+        {"pass": "needs_preauth", "retry": "adjudicate", "human_review": "human_review"},
+    )
+    # needs_preauth is a pure routing point, kept as a node so the decision shows in the graph.
+    graph.add_node("needs_preauth", _traced_node("needs_preauth", lambda _: {}, tracer))
+    branch(
+        "needs_preauth",
+        n.needs_preauth,
+        {"yes": "draft_letter", "no": "render_outputs"},
+    )
+    graph.add_edge("draft_letter", "critique_letter")
+    branch(
+        "critique_letter",
+        n.route_after_critique,
+        {"pass": "approval_gate", "retry": "draft_letter", "human_review": "human_review"},
+    )
+    graph.add_edge("approval_gate", "submit_preauth")
+    branch(
+        "submit_preauth",
+        n.route_after_submit,
+        {"query": "handle_query", "done": "render_outputs"},
+    )
+    graph.add_edge("handle_query", "submit_preauth")
+    graph.add_edge("human_review", "final_answer")
+    graph.add_edge("render_outputs", "final_answer")
+    graph.add_edge("final_answer", END)
+    return graph.compile()
+
+
+def new_run_id() -> str:
+    return f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
+
+
+def run_case(
+    *,
+    user_query: str = "",
+    task_plan: TaskPlan | None = None,
+    run_id: str | None = None,
+    runs_dir: Path | None = None,
+) -> tuple[AgentState, Path]:
+    """Run the graph once. Returns the final state and the path of its trace.jsonl."""
+    run_id = run_id or new_run_id()
+    trace_path = (runs_dir or get_settings().runs_dir) / run_id / "trace.jsonl"
+    graph = build_graph(TraceWriter(run_id, trace_path))
+    initial = AgentState(run_id=run_id, user_query=user_query, task_plan=task_plan)
+    final = graph.invoke(initial)
+    return AgentState.model_validate(final), trace_path

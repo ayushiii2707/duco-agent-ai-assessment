@@ -1,0 +1,28 @@
+"""Runtime settings, read from the environment and `.env` (never from tracked files)."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env", env_prefix="DUCO_", extra="ignore"
+    )
+
+    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+    model: str = "claude-sonnet-5-5"
+    # Offline mode serves LLM calls from the cache only; tests and CI always run offline.
+    offline: bool = False
+    llm_cache_dir: Path = REPO_ROOT / ".llm_cache"
+    runs_dir: Path = REPO_ROOT / "runs"
+    inputs_dir: Path = REPO_ROOT / "inputs"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

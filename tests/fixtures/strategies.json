@@ -1,0 +1,806 @@
+{
+  "strategies": [
+    {
+      "strategy_id": "pt-A-first__surgery-A-first",
+      "orderings": [
+        {
+          "claim_id": "CLM-PT-PRIYA",
+          "sequence": [
+            "PLAN-A",
+            "PLAN-B"
+          ],
+          "framework": "irdai",
+          "label": "Plan A first (Priya's own policy)"
+        },
+        {
+          "claim_id": "CLM-SURG-AARAV",
+          "sequence": [
+            "PLAN-A",
+            "PLAN-B"
+          ],
+          "framework": "irdai",
+          "label": "Plan A first (cashless at network hospital)"
+        }
+      ],
+      "adjudications": [
+        {
+          "claim_id": "CLM-PT-PRIYA",
+          "ordering": {
+            "claim_id": "CLM-PT-PRIYA",
+            "sequence": [
+              "PLAN-A",
+              "PLAN-B"
+            ],
+            "framework": "irdai",
+            "label": "Plan A first (Priya's own policy)"
+          },
+          "billed_paise": 3000000,
+          "steps": [
+            {
+              "policy_id": "PLAN-A",
+              "position": "first",
+              "billed_paise": 3000000,
+              "limit_key": "opd_physiotherapy",
+              "admissible_paise": 2000000,
+              "deductible_applied_paise": 1000000,
+              "copay_paise": 100000,
+              "independent_payable_paise": 900000,
+              "balance_before_paise": 3000000,
+              "paid_paise": 900000,
+              "cashless": false,
+              "filing_deadline": "2026-12-20",
+              "reasons": [
+                "OPD physiotherapy limit caps admissible at ₹20,000",
+                "Deductible ₹10,000 (Priya's per-person deductible, within the ₹15,000 family max)",
+                "10% co-pay on ₹10,000 = ₹1,000",
+                "Reimbursement: file within 30 days of the last session (assumed policy term)"
+              ]
+            },
+            {
+              "policy_id": "PLAN-B",
+              "position": "second",
+              "billed_paise": 3000000,
+              "admissible_paise": 3000000,
+              "deductible_applied_paise": 0,
+              "copay_paise": 0,
+              "cap_applied_paise": 1500000,
+              "independent_payable_paise": 1500000,
+              "balance_before_paise": 2100000,
+              "paid_paise": 1500000,
+              "cashless": false,
+              "filing_deadline": "2026-12-20",
+              "reasons": [
+                "OPD wallet has no deductible or co-pay",
+                "Capped by OPD wallet remaining ₹15,000 (separate from sum insured)",
+                "Reimbursement: file within 30 days of the last session (assumed policy term)"
+              ]
+            }
+          ],
+          "total_paid_paise": 2400000,
+          "member_oop_paise": 600000,
+          "upfront_cash_paise": 3000000,
+          "accumulators_after": {
+            "PLAN-A": {
+              "policy_id": "PLAN-A",
+              "sum_insured_used_paise": 900000,
+              "deductible_met_paise": {
+                "priya-sen": 1000000
+              },
+              "family_deductible_met_paise": 1000000,
+              "benefit_used_paise": {
+                "opd_physiotherapy:priya-sen": 2000000
+              }
+            },
+            "PLAN-B": {
+              "policy_id": "PLAN-B",
+              "sum_insured_used_paise": 0,
+              "deductible_met_paise": {},
+              "family_deductible_met_paise": 0,
+              "benefit_used_paise": {
+                "opd_wallet:family": 1500000
+              }
+            }
+          }
+        },
+        {
+          "claim_id": "CLM-SURG-AARAV",
+          "ordering": {
+            "claim_id": "CLM-SURG-AARAV",
+            "sequence": [
+              "PLAN-A",
+              "PLAN-B"
+            ],
+            "framework": "irdai",
+            "label": "Plan A first (cashless at network hospital)"
+          },
+          "billed_paise": 45000000,
+          "steps": [
+            {
+              "policy_id": "PLAN-A",
+              "position": "first",
+              "billed_paise": 45000000,
+              "admissible_paise": 45000000,
+              "deductible_applied_paise": 500000,
+              "copay_paise": 4450000,
+              "independent_payable_paise": 40050000,
+              "balance_before_paise": 45000000,
+              "paid_paise": 40050000,
+              "cashless": true,
+              "reasons": [
+                "No sub-limit; package room category within the ₹5,000/day cap",
+                "Deductible ₹5,000: family deductible has only ₹5,000 left after Priya's physiotherapy (rollover)",
+                "10% co-pay on ₹4,45,000 = ₹44,500",
+                "Hospital is in Plan A's network: cashless"
+              ]
+            },
+            {
+              "policy_id": "PLAN-B",
+              "position": "second",
+              "billed_paise": 45000000,
+              "limit_key": "arthroscopic_ligament_reconstruction",
+              "admissible_paise": 25000000,
+              "deductible_applied_paise": 1500000,
+              "copay_paise": 4700000,
+              "independent_payable_paise": 18800000,
+              "balance_before_paise": 4950000,
+              "paid_paise": 4950000,
+              "cashless": false,
+              "reasons": [
+                "Ligament reconstruction sub-limit caps admissible at ₹2,50,000",
+                "Deductible ₹15,000 (Aarav's per-person deductible)",
+                "20% co-pay on ₹2,35,000 = ₹47,000",
+                "Hospital not in Plan B's network: reimbursement"
+              ]
+            }
+          ],
+          "total_paid_paise": 45000000,
+          "member_oop_paise": 0,
+          "upfront_cash_paise": 4950000,
+          "accumulators_after": {
+            "PLAN-A": {
+              "policy_id": "PLAN-A",
+              "sum_insured_used_paise": 40950000,
+              "deductible_met_paise": {
+                "priya-sen": 1000000,
+                "aarav-sen": 500000
+              },
+              "family_deductible_met_paise": 1500000,
+              "benefit_used_paise": {
+                "opd_physiotherapy:priya-sen": 2000000
+              }
+            },
+            "PLAN-B": {
+              "policy_id": "PLAN-B",
+              "sum_insured_used_paise": 4950000,
+              "deductible_met_paise": {
+                "aarav-sen": 1500000
+              },
+              "family_deductible_met_paise": 1500000,
+              "benefit_used_paise": {
+                "opd_wallet:family": 1500000
+              }
+            }
+          }
+        }
+      ],
+      "total_oop_paise": 600000,
+      "upfront_cash_paise": 7950000,
+      "remaining_si_paise": {
+        "PLAN-A": 9050000,
+        "PLAN-B": 25050000
+      },
+      "rank": 1,
+      "rank_reasons": [
+        "Family out-of-pocket ₹6,000 (ties with every ordering)",
+        "Upfront cash ₹49,500 at discharge: Plan A pays the hospital directly (cashless)",
+        "Physiotherapy orderings tie; Plan A first by convention (Priya's own policy)"
+      ]
+    },
+    {
+      "strategy_id": "pt-B-first__surgery-A-first",
+      "orderings": [
+        {
+          "claim_id": "CLM-PT-PRIYA",
+          "sequence": [
+            "PLAN-B",
+            "PLAN-A"
+          ],
+          "framework": "irdai",
+          "label": "Plan B first (OPD wallet)"
+        },
+        {
+          "claim_id": "CLM-SURG-AARAV",
+          "sequence": [
+            "PLAN-A",
+            "PLAN-B"
+          ],
+          "framework": "irdai",
+          "label": "Plan A first (cashless at network hospital)"
+        }
+      ],
+      "adjudications": [
+        {
+          "claim_id": "CLM-PT-PRIYA",
+          "ordering": {
+            "claim_id": "CLM-PT-PRIYA",
+            "sequence": [
+              "PLAN-B",
+              "PLAN-A"
+            ],
+            "framework": "irdai",
+            "label": "Plan B first (OPD wallet)"
+          },
+          "billed_paise": 3000000,
+          "steps": [
+            {
+              "policy_id": "PLAN-B",
+              "position": "first",
+              "billed_paise": 3000000,
+              "admissible_paise": 3000000,
+              "deductible_applied_paise": 0,
+              "copay_paise": 0,
+              "cap_applied_paise": 1500000,
+              "independent_payable_paise": 1500000,
+              "balance_before_paise": 3000000,
+              "paid_paise": 1500000,
+              "cashless": false,
+              "filing_deadline": "2026-12-20",
+              "reasons": [
+                "OPD wallet has no deductible or co-pay",
+                "Capped by OPD wallet remaining ₹15,000 (separate from sum insured)",
+                "Reimbursement: file within 30 days of the last session (assumed policy term)"
+              ]
+            },
+            {
+              "policy_id": "PLAN-A",
+              "position": "second",
+              "billed_paise": 3000000,
+              "limit_key": "opd_physiotherapy",
+              "admissible_paise": 2000000,
+              "deductible_applied_paise": 1000000,
+              "copay_paise": 100000,
+              "independent_payable_paise": 900000,
+              "balance_before_paise": 1500000,
+              "paid_paise": 900000,
+              "cashless": false,
+              "filing_deadline": "2026-12-20",
+              "reasons": [
+                "OPD physiotherapy limit caps admissible at ₹20,000",
+                "Deductible ₹10,000 (Priya's per-person deductible, within the ₹15,000 family max)",
+                "10% co-pay on ₹10,000 = ₹1,000",
+                "Reimbursement: file within 30 days of the last session (assumed policy term)"
+              ]
+            }
+          ],
+          "total_paid_paise": 2400000,
+          "member_oop_paise": 600000,
+          "upfront_cash_paise": 3000000,
+          "accumulators_after": {
+            "PLAN-A": {
+              "policy_id": "PLAN-A",
+              "sum_insured_used_paise": 900000,
+              "deductible_met_paise": {
+                "priya-sen": 1000000
+              },
+              "family_deductible_met_paise": 1000000,
+              "benefit_used_paise": {
+                "opd_physiotherapy:priya-sen": 2000000
+              }
+            },
+            "PLAN-B": {
+              "policy_id": "PLAN-B",
+              "sum_insured_used_paise": 0,
+              "deductible_met_paise": {},
+              "family_deductible_met_paise": 0,
+              "benefit_used_paise": {
+                "opd_wallet:family": 1500000
+              }
+            }
+          }
+        },
+        {
+          "claim_id": "CLM-SURG-AARAV",
+          "ordering": {
+            "claim_id": "CLM-SURG-AARAV",
+            "sequence": [
+              "PLAN-A",
+              "PLAN-B"
+            ],
+            "framework": "irdai",
+            "label": "Plan A first (cashless at network hospital)"
+          },
+          "billed_paise": 45000000,
+          "steps": [
+            {
+              "policy_id": "PLAN-A",
+              "position": "first",
+              "billed_paise": 45000000,
+              "admissible_paise": 45000000,
+              "deductible_applied_paise": 500000,
+              "copay_paise": 4450000,
+              "independent_payable_paise": 40050000,
+              "balance_before_paise": 45000000,
+              "paid_paise": 40050000,
+              "cashless": true,
+              "reasons": [
+                "No sub-limit; package room category within the ₹5,000/day cap",
+                "Deductible ₹5,000: family deductible has only ₹5,000 left after Priya's physiotherapy (rollover)",
+                "10% co-pay on ₹4,45,000 = ₹44,500",
+                "Hospital is in Plan A's network: cashless"
+              ]
+            },
+            {
+              "policy_id": "PLAN-B",
+              "position": "second",
+              "billed_paise": 45000000,
+              "limit_key": "arthroscopic_ligament_reconstruction",
+              "admissible_paise": 25000000,
+              "deductible_applied_paise": 1500000,
+              "copay_paise": 4700000,
+              "independent_payable_paise": 18800000,
+              "balance_before_paise": 4950000,
+              "paid_paise": 4950000,
+              "cashless": false,
+              "reasons": [
+                "Ligament reconstruction sub-limit caps admissible at ₹2,50,000",
+                "Deductible ₹15,000 (Aarav's per-person deductible)",
+                "20% co-pay on ₹2,35,000 = ₹47,000",
+                "Hospital not in Plan B's network: reimbursement"
+              ]
+            }
+          ],
+          "total_paid_paise": 45000000,
+          "member_oop_paise": 0,
+          "upfront_cash_paise": 4950000,
+          "accumulators_after": {
+            "PLAN-A": {
+              "policy_id": "PLAN-A",
+              "sum_insured_used_paise": 40950000,
+              "deductible_met_paise": {
+                "priya-sen": 1000000,
+                "aarav-sen": 500000
+              },
+              "family_deductible_met_paise": 1500000,
+              "benefit_used_paise": {
+                "opd_physiotherapy:priya-sen": 2000000
+              }
+            },
+            "PLAN-B": {
+              "policy_id": "PLAN-B",
+              "sum_insured_used_paise": 4950000,
+              "deductible_met_paise": {
+                "aarav-sen": 1500000
+              },
+              "family_deductible_met_paise": 1500000,
+              "benefit_used_paise": {
+                "opd_wallet:family": 1500000
+              }
+            }
+          }
+        }
+      ],
+      "total_oop_paise": 600000,
+      "upfront_cash_paise": 7950000,
+      "remaining_si_paise": {
+        "PLAN-A": 9050000,
+        "PLAN-B": 25050000
+      },
+      "rank": 2,
+      "rank_reasons": [
+        "Family out-of-pocket ₹6,000 (ties with every ordering)",
+        "Upfront cash ₹49,500 at discharge (cashless with Plan A)",
+        "Ranked below the Plan A-first physiotherapy ordering only by convention"
+      ]
+    },
+    {
+      "strategy_id": "pt-A-first__surgery-B-first",
+      "orderings": [
+        {
+          "claim_id": "CLM-PT-PRIYA",
+          "sequence": [
+            "PLAN-A",
+            "PLAN-B"
+          ],
+          "framework": "irdai",
+          "label": "Plan A first (Priya's own policy)"
+        },
+        {
+          "claim_id": "CLM-SURG-AARAV",
+          "sequence": [
+            "PLAN-B",
+            "PLAN-A"
+          ],
+          "framework": "irdai",
+          "label": "Plan B first (Aarav's own employer plan)"
+        }
+      ],
+      "adjudications": [
+        {
+          "claim_id": "CLM-PT-PRIYA",
+          "ordering": {
+            "claim_id": "CLM-PT-PRIYA",
+            "sequence": [
+              "PLAN-A",
+              "PLAN-B"
+            ],
+            "framework": "irdai",
+            "label": "Plan A first (Priya's own policy)"
+          },
+          "billed_paise": 3000000,
+          "steps": [
+            {
+              "policy_id": "PLAN-A",
+              "position": "first",
+              "billed_paise": 3000000,
+              "limit_key": "opd_physiotherapy",
+              "admissible_paise": 2000000,
+              "deductible_applied_paise": 1000000,
+              "copay_paise": 100000,
+              "independent_payable_paise": 900000,
+              "balance_before_paise": 3000000,
+              "paid_paise": 900000,
+              "cashless": false,
+              "filing_deadline": "2026-12-20",
+              "reasons": [
+                "OPD physiotherapy limit caps admissible at ₹20,000",
+                "Deductible ₹10,000 (Priya's per-person deductible, within the ₹15,000 family max)",
+                "10% co-pay on ₹10,000 = ₹1,000",
+                "Reimbursement: file within 30 days of the last session (assumed policy term)"
+              ]
+            },
+            {
+              "policy_id": "PLAN-B",
+              "position": "second",
+              "billed_paise": 3000000,
+              "admissible_paise": 3000000,
+              "deductible_applied_paise": 0,
+              "copay_paise": 0,
+              "cap_applied_paise": 1500000,
+              "independent_payable_paise": 1500000,
+              "balance_before_paise": 2100000,
+              "paid_paise": 1500000,
+              "cashless": false,
+              "filing_deadline": "2026-12-20",
+              "reasons": [
+                "OPD wallet has no deductible or co-pay",
+                "Capped by OPD wallet remaining ₹15,000 (separate from sum insured)",
+                "Reimbursement: file within 30 days of the last session (assumed policy term)"
+              ]
+            }
+          ],
+          "total_paid_paise": 2400000,
+          "member_oop_paise": 600000,
+          "upfront_cash_paise": 3000000,
+          "accumulators_after": {
+            "PLAN-A": {
+              "policy_id": "PLAN-A",
+              "sum_insured_used_paise": 900000,
+              "deductible_met_paise": {
+                "priya-sen": 1000000
+              },
+              "family_deductible_met_paise": 1000000,
+              "benefit_used_paise": {
+                "opd_physiotherapy:priya-sen": 2000000
+              }
+            },
+            "PLAN-B": {
+              "policy_id": "PLAN-B",
+              "sum_insured_used_paise": 0,
+              "deductible_met_paise": {},
+              "family_deductible_met_paise": 0,
+              "benefit_used_paise": {
+                "opd_wallet:family": 1500000
+              }
+            }
+          }
+        },
+        {
+          "claim_id": "CLM-SURG-AARAV",
+          "ordering": {
+            "claim_id": "CLM-SURG-AARAV",
+            "sequence": [
+              "PLAN-B",
+              "PLAN-A"
+            ],
+            "framework": "irdai",
+            "label": "Plan B first (Aarav's own employer plan)"
+          },
+          "billed_paise": 45000000,
+          "steps": [
+            {
+              "policy_id": "PLAN-B",
+              "position": "first",
+              "billed_paise": 45000000,
+              "limit_key": "arthroscopic_ligament_reconstruction",
+              "admissible_paise": 25000000,
+              "deductible_applied_paise": 1500000,
+              "copay_paise": 4700000,
+              "independent_payable_paise": 18800000,
+              "balance_before_paise": 45000000,
+              "paid_paise": 18800000,
+              "cashless": false,
+              "reasons": [
+                "Ligament reconstruction sub-limit caps admissible at ₹2,50,000",
+                "Deductible ₹15,000 (Aarav's per-person deductible)",
+                "20% co-pay on ₹2,35,000 = ₹47,000",
+                "Hospital not in Plan B's network: reimbursement"
+              ]
+            },
+            {
+              "policy_id": "PLAN-A",
+              "position": "second",
+              "billed_paise": 45000000,
+              "admissible_paise": 45000000,
+              "deductible_applied_paise": 500000,
+              "copay_paise": 4450000,
+              "independent_payable_paise": 40050000,
+              "balance_before_paise": 26200000,
+              "paid_paise": 26200000,
+              "cashless": false,
+              "reasons": [
+                "No sub-limit; package room category within the ₹5,000/day cap",
+                "Deductible ₹5,000: family deductible has only ₹5,000 left after Priya's physiotherapy (rollover)",
+                "10% co-pay on ₹4,45,000 = ₹44,500",
+                "Hospital is in Plan A's network, but it settles second here, after Plan B reimburses"
+              ]
+            }
+          ],
+          "total_paid_paise": 45000000,
+          "member_oop_paise": 0,
+          "upfront_cash_paise": 45000000,
+          "accumulators_after": {
+            "PLAN-A": {
+              "policy_id": "PLAN-A",
+              "sum_insured_used_paise": 27100000,
+              "deductible_met_paise": {
+                "priya-sen": 1000000,
+                "aarav-sen": 500000
+              },
+              "family_deductible_met_paise": 1500000,
+              "benefit_used_paise": {
+                "opd_physiotherapy:priya-sen": 2000000
+              }
+            },
+            "PLAN-B": {
+              "policy_id": "PLAN-B",
+              "sum_insured_used_paise": 18800000,
+              "deductible_met_paise": {
+                "aarav-sen": 1500000
+              },
+              "family_deductible_met_paise": 1500000,
+              "benefit_used_paise": {
+                "opd_wallet:family": 1500000
+              }
+            }
+          }
+        }
+      ],
+      "total_oop_paise": 600000,
+      "upfront_cash_paise": 48000000,
+      "remaining_si_paise": {
+        "PLAN-A": 22900000,
+        "PLAN-B": 11200000
+      },
+      "rank": 3,
+      "rank_reasons": [
+        "Family out-of-pocket ₹6,000 (ties with every ordering)",
+        "Upfront cash ₹4,50,000: Plan B is not in network, so the bill is paid first and reimbursed",
+        "Leaves more of Plan A's floater (₹2,29,000 vs ₹90,500) for the rest of the year"
+      ]
+    },
+    {
+      "strategy_id": "pt-B-first__surgery-B-first",
+      "orderings": [
+        {
+          "claim_id": "CLM-PT-PRIYA",
+          "sequence": [
+            "PLAN-B",
+            "PLAN-A"
+          ],
+          "framework": "irdai",
+          "label": "Plan B first (OPD wallet)"
+        },
+        {
+          "claim_id": "CLM-SURG-AARAV",
+          "sequence": [
+            "PLAN-B",
+            "PLAN-A"
+          ],
+          "framework": "irdai",
+          "label": "Plan B first (Aarav's own employer plan)"
+        }
+      ],
+      "adjudications": [
+        {
+          "claim_id": "CLM-PT-PRIYA",
+          "ordering": {
+            "claim_id": "CLM-PT-PRIYA",
+            "sequence": [
+              "PLAN-B",
+              "PLAN-A"
+            ],
+            "framework": "irdai",
+            "label": "Plan B first (OPD wallet)"
+          },
+          "billed_paise": 3000000,
+          "steps": [
+            {
+              "policy_id": "PLAN-B",
+              "position": "first",
+              "billed_paise": 3000000,
+              "admissible_paise": 3000000,
+              "deductible_applied_paise": 0,
+              "copay_paise": 0,
+              "cap_applied_paise": 1500000,
+              "independent_payable_paise": 1500000,
+              "balance_before_paise": 3000000,
+              "paid_paise": 1500000,
+              "cashless": false,
+              "filing_deadline": "2026-12-20",
+              "reasons": [
+                "OPD wallet has no deductible or co-pay",
+                "Capped by OPD wallet remaining ₹15,000 (separate from sum insured)",
+                "Reimbursement: file within 30 days of the last session (assumed policy term)"
+              ]
+            },
+            {
+              "policy_id": "PLAN-A",
+              "position": "second",
+              "billed_paise": 3000000,
+              "limit_key": "opd_physiotherapy",
+              "admissible_paise": 2000000,
+              "deductible_applied_paise": 1000000,
+              "copay_paise": 100000,
+              "independent_payable_paise": 900000,
+              "balance_before_paise": 1500000,
+              "paid_paise": 900000,
+              "cashless": false,
+              "filing_deadline": "2026-12-20",
+              "reasons": [
+                "OPD physiotherapy limit caps admissible at ₹20,000",
+                "Deductible ₹10,000 (Priya's per-person deductible, within the ₹15,000 family max)",
+                "10% co-pay on ₹10,000 = ₹1,000",
+                "Reimbursement: file within 30 days of the last session (assumed policy term)"
+              ]
+            }
+          ],
+          "total_paid_paise": 2400000,
+          "member_oop_paise": 600000,
+          "upfront_cash_paise": 3000000,
+          "accumulators_after": {
+            "PLAN-A": {
+              "policy_id": "PLAN-A",
+              "sum_insured_used_paise": 900000,
+              "deductible_met_paise": {
+                "priya-sen": 1000000
+              },
+              "family_deductible_met_paise": 1000000,
+              "benefit_used_paise": {
+                "opd_physiotherapy:priya-sen": 2000000
+              }
+            },
+            "PLAN-B": {
+              "policy_id": "PLAN-B",
+              "sum_insured_used_paise": 0,
+              "deductible_met_paise": {},
+              "family_deductible_met_paise": 0,
+              "benefit_used_paise": {
+                "opd_wallet:family": 1500000
+              }
+            }
+          }
+        },
+        {
+          "claim_id": "CLM-SURG-AARAV",
+          "ordering": {
+            "claim_id": "CLM-SURG-AARAV",
+            "sequence": [
+              "PLAN-B",
+              "PLAN-A"
+            ],
+            "framework": "irdai",
+            "label": "Plan B first (Aarav's own employer plan)"
+          },
+          "billed_paise": 45000000,
+          "steps": [
+            {
+              "policy_id": "PLAN-B",
+              "position": "first",
+              "billed_paise": 45000000,
+              "limit_key": "arthroscopic_ligament_reconstruction",
+              "admissible_paise": 25000000,
+              "deductible_applied_paise": 1500000,
+              "copay_paise": 4700000,
+              "independent_payable_paise": 18800000,
+              "balance_before_paise": 45000000,
+              "paid_paise": 18800000,
+              "cashless": false,
+              "reasons": [
+                "Ligament reconstruction sub-limit caps admissible at ₹2,50,000",
+                "Deductible ₹15,000 (Aarav's per-person deductible)",
+                "20% co-pay on ₹2,35,000 = ₹47,000",
+                "Hospital not in Plan B's network: reimbursement"
+              ]
+            },
+            {
+              "policy_id": "PLAN-A",
+              "position": "second",
+              "billed_paise": 45000000,
+              "admissible_paise": 45000000,
+              "deductible_applied_paise": 500000,
+              "copay_paise": 4450000,
+              "independent_payable_paise": 40050000,
+              "balance_before_paise": 26200000,
+              "paid_paise": 26200000,
+              "cashless": false,
+              "reasons": [
+                "No sub-limit; package room category within the ₹5,000/day cap",
+                "Deductible ₹5,000: family deductible has only ₹5,000 left after Priya's physiotherapy (rollover)",
+                "10% co-pay on ₹4,45,000 = ₹44,500",
+                "Hospital is in Plan A's network, but it settles second here, after Plan B reimburses"
+              ]
+            }
+          ],
+          "total_paid_paise": 45000000,
+          "member_oop_paise": 0,
+          "upfront_cash_paise": 45000000,
+          "accumulators_after": {
+            "PLAN-A": {
+              "policy_id": "PLAN-A",
+              "sum_insured_used_paise": 27100000,
+              "deductible_met_paise": {
+                "priya-sen": 1000000,
+                "aarav-sen": 500000
+              },
+              "family_deductible_met_paise": 1500000,
+              "benefit_used_paise": {
+                "opd_physiotherapy:priya-sen": 2000000
+              }
+            },
+            "PLAN-B": {
+              "policy_id": "PLAN-B",
+              "sum_insured_used_paise": 18800000,
+              "deductible_met_paise": {
+                "aarav-sen": 1500000
+              },
+              "family_deductible_met_paise": 1500000,
+              "benefit_used_paise": {
+                "opd_wallet:family": 1500000
+              }
+            }
+          }
+        }
+      ],
+      "total_oop_paise": 600000,
+      "upfront_cash_paise": 48000000,
+      "remaining_si_paise": {
+        "PLAN-A": 22900000,
+        "PLAN-B": 11200000
+      },
+      "rank": 4,
+      "rank_reasons": [
+        "Family out-of-pocket ₹6,000 (ties with every ordering)",
+        "Upfront cash ₹4,50,000: no cashless settlement",
+        "Physiotherapy ordering ranked last by convention"
+      ]
+    }
+  ],
+  "recommendation": {
+    "strategy_id": "pt-A-first__surgery-A-first",
+    "headline": "Use Plan A first for both claims. The family pays ₹6,000 in total, and only ₹49,500 upfront for the surgery.",
+    "reasons": [
+      "Total out-of-pocket is ₹6,000 under every ordering, because each insurer settles independently under its own terms.",
+      "Plan A first makes the surgery cashless at the network hospital: ₹49,500 at discharge instead of ₹4,50,000.",
+      "Plan B then reimburses the ₹49,500 balance under its multiple-policies clause.",
+      "For physiotherapy every ordering ties, so Priya's own policy goes first by convention."
+    ],
+    "tradeoffs": [
+      "Plan A keeps only ₹90,500 of its floater for the rest of the policy year, versus ₹2,29,000 if Plan B went first."
+    ],
+    "assumptions": [
+      "All policy terms are synthetic assumptions (PLAN §3), not real products.",
+      "The 30-day reimbursement filing window and 48-hour pre-admission intimation are assumed policy terms.",
+      "Deductible rollover means carry-over of met deductible within the same policy year, in date-of-service order."
+    ]
+  }
+}

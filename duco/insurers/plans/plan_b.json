@@ -1,0 +1,74 @@
+{
+  "policy_id": "PLAN-B",
+  "policy_number": "INS2-GMC-2026-118202",
+  "insurer_id": "INSURER-2",
+  "insurer_name": "Insurer2",
+  "plan_name": "Group Health Policy (Aarav Sen's employer)",
+  "policyholder_id": "aarav-sen",
+  "members": [
+    {
+      "member_id": "INS2-118202-01",
+      "person_id": "aarav-sen",
+      "policy_id": "PLAN-B",
+      "relationship": "self"
+    },
+    {
+      "member_id": "INS2-118202-02",
+      "person_id": "priya-sen",
+      "policy_id": "PLAN-B",
+      "relationship": "spouse"
+    }
+  ],
+  "policy_year_start": "2026-04-01",
+  "policy_year_end": "2027-03-31",
+  "sum_insured_paise": 30000000,
+  "floater": true,
+  "deductible": {
+    "per_person_paise": 1500000,
+    "family_max_paise": 2500000
+  },
+  "copay_percent": "20",
+  "room_rent_cap": {
+    "per_day_paise": 300000,
+    "basis": "1% of sum insured per day"
+  },
+  "sub_limits": [
+    {
+      "key": "arthroscopic_ligament_reconstruction",
+      "description": "Arthroscopic ligament reconstruction, per event",
+      "cpt_codes": [
+        "29888"
+      ],
+      "limit_paise": 25000000,
+      "basis": "per_event"
+    }
+  ],
+  "opd_benefits": [
+    {
+      "key": "opd_wallet",
+      "description": "OPD wallet (covers physiotherapy), separate from sum insured",
+      "cpt_codes": [
+        "97161",
+        "97162",
+        "97110"
+      ],
+      "limit_paise": 1500000,
+      "basis": "per_family_year",
+      "deductible_applies": false,
+      "copay_applies": false,
+      "draws_from_sum_insured": false
+    }
+  ],
+  "network_provider_ids": [],
+  "multiple_policies_clause": {
+    "covers_amounts_disallowed_by_other_policy": true,
+    "settles_independently": true,
+    "wording": "Where the insured person holds more than one policy, this policy covers amounts disallowed under any other policy, even if the sum insured there is not exhausted, and settles them independently under this policy's terms. (Assumed policy term; mirrors the former standard wording, repealed 29.05.2024.)"
+  },
+  "claim_filing": {
+    "pre_admission_intimation_hours": 48,
+    "reimbursement_filing_days": 30
+  },
+  "assumed": true,
+  "assumption_note": "Synthetic schedule for the mock case. Every term is an assumption, not a real product."
+}

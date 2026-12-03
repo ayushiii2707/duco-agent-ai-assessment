@@ -1,0 +1,34 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from duco.insurers import load_plan_schedules
+from duco.schemas import ClaimCase, Recommendation, StrategyResult
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def load_fixture(name: str) -> dict:
+    return json.loads((FIXTURES / name).read_text())
+
+
+@pytest.fixture(scope="session")
+def cases() -> list[ClaimCase]:
+    return [ClaimCase.model_validate(c) for c in load_fixture("extracted_cases.json")["cases"]]
+
+
+@pytest.fixture(scope="session")
+def schedules():
+    return load_plan_schedules()
+
+
+@pytest.fixture(scope="session")
+def strategies() -> list[StrategyResult]:
+    data = load_fixture("strategies.json")["strategies"]
+    return [StrategyResult.model_validate(s) for s in data]
+
+
+@pytest.fixture(scope="session")
+def recommendation() -> Recommendation:
+    return Recommendation.model_validate(load_fixture("strategies.json")["recommendation"])
