@@ -1,8 +1,4 @@
-"""One test per hand-computed number in docs/PLAN.md §4.
-
-Expected to fail with NotImplementedError until the COB engine exists. xfail is strict,
-so once the engine lands these must pass outright and the marker must be removed.
-"""
+"""One test per hand-computed number in docs/PLAN.md §4, run against the real COB engine."""
 
 import pytest
 
@@ -10,10 +6,6 @@ from duco.cob.optimizer import optimize
 from duco.cob.settlement import run_strategy
 from duco.schemas import Accumulators
 from tests.golden import expected as gx
-
-pytestmark = pytest.mark.xfail(
-    raises=NotImplementedError, strict=True, reason="COB engine not implemented yet"
-)
 
 BOTH = [gx.PLAN_A, gx.PLAN_B]
 
@@ -181,6 +173,7 @@ def test_family_pays_6000_under_every_ordering(cases, schedules, pt_first, surge
     assert strategy.total_oop_paise == gx.FAMILY_OOP
 
 
+@pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="optimizer not implemented yet")
 def test_optimizer_recommends_plan_a_first_for_both_claims(cases, schedules):
     strategies, recommendation = optimize(cases, schedules)
     top = next(s for s in strategies if s.strategy_id == recommendation.strategy_id)

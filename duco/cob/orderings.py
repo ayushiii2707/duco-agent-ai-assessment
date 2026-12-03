@@ -1,1 +1,54 @@
-"""Enumeration of legal payer orderings per claim (IRDAI, plus NAIC comparator)."""
+"""Enumeration of legal payer orderings per claim.
+
+Under IRDAI (Master Circular 29.05.2024, Ch. I ¶18(a)) the policyholder chooses which
+policy to claim first, so every permutation of the patient's policies is legal. The NAIC
+order-of-benefit rules are a US comparator only and are not enumerated here.
+"""
+
+from itertools import permutations
+
+from duco.schemas import CareSetting, ClaimCase, NetworkStatus, Ordering, PolicySchedule
+
+
+def eligible_policies(case: ClaimCase, schedules: dict[str, PolicySchedule]) -> list[str]:
+    """Policies that list the patient as a member, in policy_id order."""
+    return sorted(pid for pid, s in schedules.items() if s.membership_for(case.patient_id))
+
+
+def in_network(case: ClaimCase, schedule: PolicySchedule) -> bool:
+    status = case.provider.network_status.get(schedule.policy_id, NetworkStatus.UNKNOWN)
+    if status == NetworkStatus.UNKNOWN:
+        return case.provider.provider_id in schedule.network_provider_ids
+    return status == NetworkStatus.IN_NETWORK
+
+
+def cashless_possible(case: ClaimCase, schedule: PolicySchedule) -> bool:
+    """Cashless needs a planned/inpatient claim at a hospital in this policy's network."""
+    return case.setting == CareSetting.INPATIENT and in_network(case, schedule)
+
+
+def label(case: ClaimCase, schedules: dict[str, PolicySchedule], sequence: list[str]) -> str:
+    first = schedules[sequence[0]]
+    notes = []
+    if first.policyholder_id == case.patient_id:
+        notes.append("patient's own policy")
+    if cashless_possible(case, first):
+        notes.append("cashless at network hospital")
+    return f"{first.policy_id} first" + (f" ({', '.join(notes)})" if notes else "")
+
+
+def irdai_orderings(case: ClaimCase, schedules: dict[str, PolicySchedule]) -> list[Ordering]:
+    """Every order in which the patient may claim their policies."""
+    return [
+        Ordering(
+            claim_id=case.claim_id,
+            sequence=list(sequence),
+            label=label(case, schedules, list(sequence)),
+        )
+        for sequence in permutations(eligible_policies(case, schedules))
+    ]
+
+
+def strategy_id(orderings: list[Ordering]) -> str:
+    """Stable id, e.g. "CLM-PT-PRIYA:PLAN-A-first__CLM-SURG-AARAV:PLAN-B-first"."""
+    return "__".join(f"{o.claim_id}:{o.sequence[0]}-first" for o in orderings)
