@@ -1,6 +1,10 @@
 """Per-claim, per-ordering breakdown table."""
 
+from jinja2 import Environment
+
 from duco.cob.money import format_inr
+from duco.outputs import palette
+from duco.outputs.sankey import person_name, plan_label
 from duco.schemas import Adjudication, AgentState
 
 
@@ -61,3 +65,112 @@ def render_summary(state: AgentState) -> str:
         lines += ["", "Needs human review:"]
         lines += [f"  - {issue.message}" for issue in state.validation_errors]
     return "\n".join(lines)
+
+
+_HTML = """\
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cost breakdown · run {{ run_id }}</title>
+<style>
+  body { font-family: {{ font }}; color: {{ text }}; background: {{ surface }};
+         margin: 32px; max-width: 1100px; line-height: 1.45; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  .muted { color: {{ muted }}; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid {{ grid }}; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-weight: 600; color: {{ muted }}; font-size: 13px; }
+  tr.recommended td { font-weight: 600; }
+  .badge { font-size: 12px; border: 1px solid {{ text }}; border-radius: 4px;
+           padding: 1px 6px; margin-left: 6px; font-weight: 500; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+            margin-right: 6px; vertical-align: baseline; }
+  .headline { font-size: 17px; font-weight: 600; margin: 20px 0 8px; }
+  ul { margin: 4px 0 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<h1>Who pays what</h1>
+<div class="muted">Run {{ run_id }} · amounts from the settlement engine, in rupees</div>
+{% if recommendation %}
+<p class="headline">{{ recommendation.headline }}</p>
+<ul>{% for r in recommendation.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+{% if recommendation.tradeoffs %}<h2>Trade-off</h2>
+<ul>{% for t in recommendation.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+{% endif %}
+{% for claim in claims %}
+<h2>{{ claim.title }} <span class="muted">· billed {{ claim.billed }}</span></h2>
+<table>
+<tr><th>Ordering</th><th>First pays</th><th>Second pays</th><th>You pay</th>
+<th>Paid upfront</th><th>Sum insured left {{ policies }}</th></tr>
+{% for row in claim.rows %}
+<tr{% if row.recommended %} class="recommended"{% endif %}>
+<td>{{ row.label }}{% if row.recommended %}<span class="badge">Recommended</span>{% endif %}</td>
+{% for payer in row.payers %}<td><span class="swatch" style="background:{{ payer.colour }}"></span>
+{{ payer.name }} {{ payer.paid }}</td>{% endfor %}
+<td>{{ row.oop }}</td><td>{{ row.upfront }}</td><td>{{ row.si_left }}</td></tr>
+{% endfor %}
+</table>
+{% endfor %}
+{% if totals_tie %}<p>Family out-of-pocket is <strong>{{ totals_tie }}</strong> under every
+ordering, because each insurer settles independently under its own terms.</p>{% endif %}
+{% if recommendation and recommendation.assumptions %}
+<h2>Assumptions</h2>
+<ul class="muted">{% for a in recommendation.assumptions %}<li>{{ a }}</li>{% endfor %}</ul>
+{% endif %}
+</body>
+</html>
+"""
+
+
+def render_breakdown_html(state: AgentState) -> str:
+    """The breakdown as a standalone HTML page: also the table view behind the charts."""
+    cases = {case.claim_id: case for case in state.cases}
+    colours = palette.payer_colours(set(state.coverage) or {"PLAN-A", "PLAN-B"})
+    recommended: set[tuple[str, tuple[str, ...]]] = set()
+    if state.recommendation:
+        for strategy in state.strategies:
+            if strategy.strategy_id == state.recommendation.strategy_id:
+                recommended = {(o.claim_id, tuple(o.sequence)) for o in strategy.orderings}
+    claims = []
+    for claim_id, adjudications in _orderings_by_claim(state).items():
+        case = cases.get(claim_id)
+        who = person_name(state, case.patient_id) if case else claim_id
+        rows = [
+            {
+                "label": adj.ordering.label or " → ".join(map(plan_label, adj.ordering.sequence)),
+                "recommended": (claim_id, tuple(adj.ordering.sequence)) in recommended,
+                "payers": [
+                    {
+                        "name": plan_label(step.policy_id),
+                        "paid": format_inr(step.paid_paise),
+                        "colour": colours.get(step.policy_id, palette.NEUTRAL),
+                    }
+                    for step in adj.steps
+                ],
+                "oop": format_inr(adj.member_oop_paise),
+                "upfront": format_inr(adj.upfront_cash_paise),
+                "si_left": _si_left(state, adj) if state.coverage else "",
+            }
+            for adj in adjudications
+        ]
+        title = f"{who}: {case.description}" if case else claim_id
+        billed = format_inr(adjudications[0].billed_paise)
+        claims.append({"title": title, "billed": billed, "rows": rows})
+    totals = {s.total_oop_paise for s in state.strategies}
+    env = Environment(autoescape=True, trim_blocks=True, lstrip_blocks=True)
+    return env.from_string(_HTML).render(
+        run_id=state.run_id,
+        recommendation=state.recommendation,
+        claims=claims,
+        policies=" / ".join(plan_label(p) for p in sorted(state.coverage)),
+        totals_tie=format_inr(totals.pop()) if len(totals) == 1 else None,
+        font=palette.FONT,
+        text=palette.TEXT,
+        muted=palette.TEXT_SECONDARY,
+        grid=palette.GRID,
+        surface=palette.SURFACE,
+    )

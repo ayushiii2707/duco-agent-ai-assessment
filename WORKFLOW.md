@@ -178,6 +178,18 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 21. Drew where the money goes, from the engine's numbers only
+**What:**
+- A flow chart shows each bill splitting into what Plan A pays, what Plan B pays and what the family pays, with the rupee amount printed on every block so it still reads as a picture or a printout.
+- A bar shows "you pay ₹79,500 now, ₹6,000 after reimbursement" per claim and for the family, and notes the ₹4,00,500 the hospital settles directly with the insurer.
+- A web page version of the breakdown table marks the recommended order for each claim and lists the reasons, the trade-off and the assumptions. It also serves as the table view behind the charts.
+- Each payer keeps one colour in every visual, whichever order it pays in. The colours were checked with a colour-blindness tool, and because two of them are pale on white, every block carries its amount as text.
+- The charts refuse to draw a claim whose payments plus the family's share don't add up to the bill.
+
+**Why:** People trust a number they can follow. The pictures only redraw what the settlement engine already worked out, so they can never disagree with the table.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
