@@ -4,6 +4,8 @@ import pytest
 
 from duco.graph.nodes import stubs
 from duco.outputs import palette
+from duco.outputs.breakdown import render_breakdown_html
+from duco.outputs.render import render_outputs
 from duco.outputs.sankey import (
     MEMBER_NODE,
     chosen_strategy,
@@ -104,3 +106,30 @@ def test_figures_carry_amounts_in_text(state):
     notes = [a.text for a in bar.layout.annotations]
     assert any("₹49,500 now → ₹0 after" in n for n in notes)
     assert {t.name for t in bar.data} == {"Yours in the end", "Paid now, comes back later"}
+
+
+def test_breakdown_page_marks_the_recommendation_and_escapes_text(state):
+    page = render_breakdown_html(state)
+    assert page.count('class="recommended"') == 2
+    for amount in ("₹4,00,500", "₹49,500", "₹1,88,000", "₹2,62,000", "₹90,500 / ₹2,50,500"):
+        assert amount in page
+    assert "Family out-of-pocket is <strong>₹6,000</strong> under every" in page
+    hostile = state.recommendation.model_copy(update={"headline": "<script>x()</script>"})
+    page = render_breakdown_html(state.model_copy(update={"recommendation": hostile}))
+    assert "<script>" not in page and "&lt;script&gt;" in page
+
+
+def test_render_outputs_writes_html_and_skips_png_without_chrome(state, tmp_path, monkeypatch):
+    artifacts, notes = render_outputs(state, tmp_path, png=False)
+    assert [a.kind for a in artifacts] == ["breakdown", "sankey", "you_pay_bar"]
+    for name in ("breakdown.html", "cost_flow.html", "you_pay.html"):
+        assert (tmp_path / name).stat().st_size > 0
+    assert notes == []
+
+    def no_chrome(self, *args, **kwargs):
+        raise RuntimeError("Chrome not found")
+
+    monkeypatch.setattr("plotly.graph_objects.Figure.write_image", no_chrome)
+    artifacts, notes = render_outputs(state, tmp_path / "png")
+    assert not any(a.path.endswith(".png") for a in artifacts)
+    assert len(notes) == 2 and "Chrome not found" in notes[0]
