@@ -1,5 +1,9 @@
 import json
+import os
 from pathlib import Path
+
+# Tests never reach the network: every LLM call must be served from a cache or a fake.
+os.environ["DUCO_OFFLINE"] = "1"
 
 import pytest
 
