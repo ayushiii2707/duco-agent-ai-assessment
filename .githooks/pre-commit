@@ -1,0 +1,8 @@
+#!/bin/sh
+# Block commits on main; all work happens on feature branches.
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+if [ "$branch" = "main" ]; then
+  echo "Direct commits to main are not allowed. Create a branch first:" >&2
+  echo "  git switch -c feature/<short-name>" >&2
+  exit 1
+fi

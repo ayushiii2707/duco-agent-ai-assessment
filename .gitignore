@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets
+.env
+.env.*
+
+# Agent run artefacts and LLM cache
+runs/
+.llm_cache/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+.claude/settings.local.json

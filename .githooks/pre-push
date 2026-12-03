@@ -1,0 +1,16 @@
+#!/bin/sh
+# Block pushes to main and enforce branch naming; main only changes via merged PRs.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  branch=${remote_ref#refs/heads/}
+  if [ "$branch" = "main" ]; then
+    echo "Pushing to main is not allowed. Push your branch and open a PR:" >&2
+    echo "  git push -u origin HEAD" >&2
+    exit 1
+  fi
+  if ! printf '%s' "$branch" | grep -Eq '^(feature|fix|chore|docs|test|refactor|ci)/[a-z0-9._-]+$'; then
+    echo "Branch '$branch' must be named <type>/<kebab-name>, type one of:" >&2
+    echo "  feature fix chore docs test refactor ci" >&2
+    exit 1
+  fi
+done
+exit 0
