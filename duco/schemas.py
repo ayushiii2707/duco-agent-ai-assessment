@@ -581,6 +581,23 @@ class PreAuthLetter(Contract):
     pdf_path: str | None = None
 
 
+class ReviewFinding(Contract):
+    """One clinical statement in a drafted letter that the reviewer could not match to evidence."""
+
+    section_key: str
+    quote: str
+    """The letter's sentence, copied verbatim; code drops a finding whose quote is not there."""
+    problem: str
+    evidence_quote: str = ""
+    """Source text that contradicts the statement, verbatim; empty when nothing supports it."""
+
+
+class LetterReview(Contract):
+    """Structured output of the LLM clinical review of a pre-auth letter. Code checks quotes."""
+
+    findings: list[ReviewFinding] = Field(default_factory=list)
+
+
 class InsurerQuery(Contract):
     """An insurer's request for more information on a submitted pre-auth."""
 

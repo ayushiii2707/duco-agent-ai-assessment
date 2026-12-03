@@ -14,6 +14,7 @@ from duco.schemas import (
     DocumentExtraction,
     DocumentReading,
     Extracted,
+    LetterReview,
     LineItem,
     PolicySchedule,
     Provider,
@@ -86,7 +87,8 @@ def test_extracted_is_generic_over_its_value():
 
 
 @pytest.mark.parametrize(
-    "model", [DocumentExtraction, DocumentReading, CodeAssignment, CodingDecision, TaskPlan]
+    "model",
+    [DocumentExtraction, DocumentReading, CodeAssignment, CodingDecision, TaskPlan, LetterReview],
 )
 def test_llm_filled_schemas_have_no_numeric_bounds(model):
     # Claude structured outputs reject minimum/maximum keywords.
@@ -100,7 +102,7 @@ def test_agent_state_starts_empty():
     assert state.cases == [] and state.trace == [] and state.retries == {}
 
 
-@pytest.mark.parametrize("model", [DocumentReading, TaskPlan])
+@pytest.mark.parametrize("model", [DocumentReading, TaskPlan, LetterReview])
 def test_reading_schemas_have_no_free_form_objects(model):
     # Structured outputs drop additionalProperties, so a dict field would reach the model empty.
     def walk(node):
