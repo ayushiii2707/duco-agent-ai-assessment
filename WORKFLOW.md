@@ -136,6 +136,15 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Why:** Confidence decides whether a person has to check a value, so it must come from independent evidence, never from the model agreeing with itself.
 
+### 17. Built mock insurers that can fail on purpose
+**What:**
+- Two mock insurers speak a small slice of FHIR, the format India's claims exchange (NHCX) uses: an eligibility check with cover used so far, a network check (cashless or reimbursement), pre-auth and claim submission, and a "query" message asking for documents.
+- Each insurer settles with the same engine and plan files as the agent, so its answer is an independent cross-check. It remembers settled claims, so the physiotherapy deductible carries into the surgery, and a resubmitted claim is never paid twice.
+- Named scenarios make chosen calls fail: a timeout, a server error, a rate limit, out-of-date figures, a missing field, or a query instead of an approval. Random failures use a seed, so a run always fails the same calls.
+- A small client turns every reply into a checked data object and every failure into a named error. It retries the ones worth retrying, waits as long as the insurer asks, and logs every attempt for the run trace.
+
+**Why:** The agent needs real failures to show its retry, query and human-review paths, and the graders need to see the same run twice. Tests run the whole golden case through the insurers with no network.
+
 ---
 
 ## Quick revision: questions to be ready for
@@ -150,4 +159,5 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How do you know the mock documents are consistent?** One content spec generates them, and tests compare it with the sample case data that the expected answers are built on.
 - **How do you know an extracted fact is real?** Its quote must appear in the document text, its page comes from the document, and an independent second reading must find it too, or a person checks it.
 - **If out-of-pocket is the same either way, how do you pick the order?** Ties break on cash paid upfront (cashless at a network hospital), then on how much cover each family keeps for the rest of the year.
+- **How do you test failure handling without a real insurer?** The mock insurers fail on cue from a named scenario or a seed, so a timeout, an outage or a document query happens on the same call every run, and tests check that the agent retries, recovers or hands over to a person.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
