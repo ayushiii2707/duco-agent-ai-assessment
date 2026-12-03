@@ -1,0 +1,610 @@
+"""Generate the four synthetic input documents in inputs/.
+
+    uv run python scripts/generate_inputs.py [--out inputs]
+
+Everything is fictional and seeded, so a re-run reproduces the same files. The document
+content below must agree with tests/fixtures/extracted_cases.json; tests/unit/
+test_generate_inputs.py checks that it does.
+"""
+
+import argparse
+import random
+from dataclasses import dataclass
+from datetime import date, timedelta
+from functools import cache
+from pathlib import Path
+
+import cv2
+import numpy as np
+from augraphy import (
+    AugraphyPipeline,
+    InkBleed,
+    Jpeg,
+    LightingGradient,
+    NoiseTexturize,
+    ShadowCast,
+    SubtleNoise,
+)
+from PIL import Image, ImageDraw, ImageFont
+
+SEED = 2026
+FONTS = Path(__file__).parent / "fonts"
+A4 = (1240, 1754)  # 150 dpi
+INK, GREY, RULE, BLUE_INK, RED_STAMP = "#1a1a1a", "#555555", "#9a9a9a", "#1d2f8c", "#b3261e"
+
+
+# --------------------------------------------------------------------------------------
+# Content (single source of truth for the documents)
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Line:
+    description: str
+    detail: str
+    dates: str
+    qty: int
+    rate_rupees: int
+
+    @property
+    def amount_rupees(self) -> int:
+        return self.qty * self.rate_rupees
+
+
+def _sessions() -> list[date]:
+    days, d = [], date(2026, 10, 5)
+    while d <= date(2026, 11, 20):
+        if d.weekday() in (0, 4):  # Mondays and Fridays
+            days.append(d)
+        d += timedelta(days=1)
+    return days
+
+
+PT_SESSIONS = _sessions()
+PT_PROVIDER = "Bandstand Physiotherapy Centre"
+PT_LINES = [
+    Line(
+        "Initial physiotherapy assessment (low complexity)",
+        "History, posture & movement screen, outcome measures",
+        "05/10/2026",
+        1,
+        2_000,
+    ),
+    Line(
+        "Therapeutic exercise session, 45 min",
+        "Core stabilisation, lumbar mobility, graded strengthening",
+        "05/10/2026 - 20/11/2026 (log below)",
+        len(PT_SESSIONS),
+        2_000,
+    ),
+]
+
+HOSPITAL = "Seaview Orthopaedic & Sports Injury Hospital"
+SURGEON = "Dr. Rohan Mehta"
+EST_PLANNED = date(2026, 12, 15)
+EST_STAY_DAYS = 2
+EST_ROOM = "Twin sharing (₹2,500/day, included in package)"
+EST_LINES = [
+    Line(
+        "Arthroscopic ACL reconstruction - package",
+        "Hamstring autograft; surgeon & anaesthetist fees, OT, implants,\n"
+        "2-day twin-sharing stay, routine medicines",
+        "",
+        1,
+        3_50_000,
+    ),
+    Line(
+        "Arthroscopic partial medial meniscectomy",
+        "Additional procedure, same sitting",
+        "",
+        1,
+        1_00_000,
+    ),
+]
+
+MRI_FINDINGS = {
+    "acl": "Complete tear of the anterior cruciate ligament in its mid-substance, with "
+    "discontinuity of fibres and a lax, wavy residual stump.",
+    "medial_meniscus": "Oblique tear of the posterior horn of the medial meniscus extending "
+    "to the inferior articular surface. No displaced meniscal fragment.",
+}
+MRI_IMPRESSION = [
+    "Complete tear of the anterior cruciate ligament, right knee.",
+    "Oblique tear of the posterior horn of the medial meniscus, right knee.",
+    "Bone contusions of the lateral femoral condyle and posterolateral tibial plateau "
+    "(pivot-shift pattern).",
+    "Moderate joint effusion.",
+]
+
+TRANSCRIPT = """\
+VOICE NOTE - automatic transcript
+Recorded: 02 Dec 2026, 21:14 | Duration: 2 min 41 s | Speakers: Priya Sen, Aarav Sen
+
+[00:00] Priya: Hi. Okay, so this is about our health insurance, for both of us. I'm Priya \
+Sen, and Aarav is here with me.
+[00:07] Aarav: Hi.
+[00:08] Priya: So, we both have group health policies from work. Mine is with Insurer1 and \
+Aarav's is with Insurer2, and each of us is also added on the other one's policy as a \
+spouse. So technically we have two policies each.
+[00:22] Priya: First thing is my physiotherapy. I've had lower back pain for a while, and \
+from the 5th of October I did an assessment and then fourteen sessions at Bandstand \
+Physiotherapy, the last one on the 20th of November. I've already paid the full thirty \
+thousand rupees. I want to claim it, but I don't know which insurer to send it to first.
+[00:45] Aarav: And then my knee. I twisted my right knee playing football on the 8th of \
+November. The MRI on the 12th showed a complete ACL tear and a tear in the medial meniscus.
+[00:57] Aarav: Dr. Mehta at Seaview Orthopaedic says I need arthroscopic surgery, ACL \
+reconstruction plus the meniscus part. The estimate is four and a half lakh, and the \
+admission is planned for the 15th of December.
+[01:12] Priya: HR told me my policy has a deductible and something about it rolling over \
+between claims? I honestly didn't follow. Mujhe bas yeh samajhna hai ki total kitna lagega.
+[01:24] Aarav: Also the hospital asked if we want cashless. I think they have a tie-up with \
+one of our insurers, not sure which one.
+[01:31] Priya: So what we need, um: which insurance should we use first for each claim, \
+and exactly how much we will pay from our own pocket, in rupees. And how much we have to \
+pay upfront at the hospital.
+[01:44] Aarav: Please also prepare the pre-authorization letters for the surgery, for both \
+insurers.
+[01:50] Priya: And a simple picture showing where the money goes, who pays what.
+[01:56] Aarav: And a short audio summary we can listen to. In English, and in Hindi also, \
+because my parents will want to hear it.
+[02:05] Priya: The physio bill, the MRI report and the surgeon's estimate are attached. \
+Thank you!
+"""
+
+
+# --------------------------------------------------------------------------------------
+# Raster rendering helpers
+# --------------------------------------------------------------------------------------
+
+
+@cache
+def font(size: int, weight: str = "Regular", hand: bool = False) -> ImageFont.FreeTypeFont:
+    face = ImageFont.truetype(str(FONTS / ("Caveat.ttf" if hand else "NotoSans.ttf")), size)
+    face.set_variation_by_name(weight)
+    return face
+
+
+def _inr(rupees: int) -> str:
+    digits = str(rupees)
+    head, groups = digits[:-3], [digits[-3:]]
+    while head:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    return ",".join(groups)
+
+
+class Page:
+    def __init__(self, size: tuple[int, int] = A4) -> None:
+        self.image = Image.new("RGB", size, "white")
+        self.draw = ImageDraw.Draw(self.image)
+        self.width = size[0]
+
+    def text(self, xy, s, size=22, weight="Regular", fill=INK, anchor="la") -> None:
+        self.draw.text(xy, s, font=font(size, weight), fill=fill, anchor=anchor)
+
+    def rule(self, y, x0=80, x1=None, fill=RULE, width=2) -> None:
+        self.draw.line([(x0, y), (x1 or self.width - 80, y)], fill=fill, width=width)
+
+    def hand(self, xy, s, size=44, angle=0.0, fill=BLUE_INK) -> None:
+        """Handwriting on a transparent layer, rotated a little like a real pen note."""
+        face = font(size, "Regular", hand=True)
+        left, top, right, bottom = face.getbbox(s)
+        layer = Image.new("RGBA", (right - left + 20, bottom - top + 20), (0, 0, 0, 0))
+        ImageDraw.Draw(layer).text((10 - left, 10 - top), s, font=face, fill=fill)
+        layer = layer.rotate(angle, expand=True, resample=Image.BICUBIC)
+        self.image.paste(layer, xy, layer)
+
+    def stamp(self, xy, s, angle=-12.0) -> None:
+        face = font(54, "Bold")
+        left, top, right, bottom = face.getbbox(s)
+        w, h = right - left + 48, bottom - top + 36
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        d.rounded_rectangle([3, 3, w - 4, h - 4], radius=10, outline=RED_STAMP, width=5)
+        d.text((24 - left, 18 - top), s, font=face, fill=RED_STAMP)
+        layer = layer.rotate(angle, expand=True, resample=Image.BICUBIC)
+        alpha = layer.getchannel("A").point(lambda a: int(a * 0.75))
+        layer.putalpha(alpha)
+        self.image.paste(layer, xy, layer)
+
+
+def _table(page: Page, top: int, lines: list[Line], show_dates: bool) -> int:
+    cols = {"#": 80, "desc": 130, "qty": 840, "rate": 990, "amount": 1160}
+    page.draw.rectangle([80, top, page.width - 80, top + 46], fill="#ececec")
+    y = top + 10
+    page.text((cols["#"] + 8, y), "#", 20, "SemiBold")
+    page.text((cols["desc"], y), "Description", 20, "SemiBold")
+    page.text((cols["qty"], y), "Qty", 20, "SemiBold", anchor="ra")
+    page.text((cols["rate"], y), "Rate (₹)", 20, "SemiBold", anchor="ra")
+    page.text((cols["amount"], y), "Amount (₹)", 20, "SemiBold", anchor="ra")
+    y = top + 62
+    for i, line in enumerate(lines, start=1):
+        page.text((cols["#"] + 8, y), str(i), 21)
+        page.text((cols["desc"], y), line.description, 21, "Medium")
+        page.text((cols["qty"], y), str(line.qty), 21, anchor="ra")
+        page.text((cols["rate"], y), _inr(line.rate_rupees), 21, anchor="ra")
+        page.text((cols["amount"], y), _inr(line.amount_rupees), 21, anchor="ra")
+        notes = line.detail.split("\n")
+        if show_dates and line.dates:
+            notes.append(f"Date(s): {line.dates}")
+        for j, note_text in enumerate(notes):
+            page.text((cols["desc"], y + 32 + 26 * j), note_text, 18, fill=GREY)
+        y += 54 + 26 * len(notes)
+        page.rule(y - 14, fill="#d6d6d6", width=1)
+    total = sum(line.amount_rupees for line in lines)
+    page.rule(y, fill=INK, width=2)
+    page.text((cols["rate"], y + 16), "TOTAL", 24, "Bold", anchor="ra")
+    page.text((cols["amount"], y + 16), f"₹{_inr(total)}", 24, "Bold", anchor="ra")
+    return y + 70
+
+
+def render_pt_invoice() -> Image.Image:
+    page = Page()
+    page.draw.rectangle([0, 0, page.width, 170], fill="#0f5c5a")
+    page.text((80, 40), PT_PROVIDER, 40, "Bold", fill="white")
+    page.text(
+        (80, 100),
+        "14 Bandstand Promenade, Bandra (W), Mumbai 400050  ·  +91 22 4000 1184",
+        20,
+        fill="#dff1ef",
+    )
+    page.text((80, 210), "TAX INVOICE / RECEIPT", 30, "Bold")
+    page.text((page.width - 80, 212), "Invoice No: BPC/26-27/1184", 21, anchor="ra")
+    page.text((page.width - 80, 244), "Invoice Date: 20/11/2026", 21, anchor="ra")
+    page.rule(290)
+    rows = [
+        ("Patient", "Priya Sen"),
+        ("Age / Sex", "33 / F"),
+        ("Referred by", "Dr. Anil Kulkarni, MBBS, MD (General Medicine)"),
+        ("Diagnosis", "Chronic low back pain (non-radicular)"),
+        ("Treating physiotherapist", "Dr. Neha Kapoor, BPT, MPT (Musculoskeletal)"),
+    ]
+    y = 312
+    for label, value in rows:
+        page.text((80, y), label, 21, fill=GREY)
+        page.text((400, y), value, 21, "Medium")
+        y += 40
+    y = _table(page, y + 24, PT_LINES, show_dates=True)
+    page.text((80, y), "Amount in words: Rupees Thirty Thousand only", 21, "Medium")
+    page.text((80, y + 40), "GST: not applicable (healthcare services, exempt)", 19, fill=GREY)
+    y += 100
+    page.text((80, y), "Session log (therapeutic exercise)", 22, "SemiBold")
+    y += 42
+    for i, day in enumerate(PT_SESSIONS):
+        col, row = divmod(i, 7)
+        page.text((100 + col * 330, y + row * 34), f"{i + 1:>2}.  {day:%a %d/%m/%Y}", 19)
+    y += 7 * 34 + 30
+    page.rule(y)
+    page.text(
+        (80, y + 22), "Payment received: ₹30,000 by UPI on 20/11/2026. Thank you.", 21, "Medium"
+    )
+    page.text(
+        (80, y + 60),
+        "Outpatient treatment. Original receipt for insurance reimbursement.",
+        19,
+        fill=GREY,
+    )
+    page.stamp((780, y - 250), "PAID")
+    page.hand((820, y + 120), "Neha Kapoor", 56, angle=4)
+    page.text((830, y + 205), "Treating physiotherapist", 18, fill=GREY)
+    return page.image
+
+
+def render_estimate() -> Image.Image:
+    page = Page()
+    page.text((80, 60), HOSPITAL, 38, "Bold", fill="#123d6b")
+    page.text(
+        (80, 116),
+        "Plot 7, Carter Road, Khar (W), Mumbai 400052  ·  NABH accredited  ·  +91 22 4567 0937",
+        19,
+        fill=GREY,
+    )
+    page.rule(160, fill="#123d6b", width=4)
+    page.text(
+        (page.width // 2, 196), "ESTIMATE OF EXPENSES - PLANNED SURGERY", 28, "Bold", anchor="ma"
+    )
+    page.text((80, 260), "Estimate No: SOSH/EST/2026/0937", 21)
+    page.text((page.width - 80, 260), "Date: 24/11/2026", 21, anchor="ra")
+    rows = [
+        ("Patient", "Aarav Sen          UHID: SOSH-221874"),
+        ("Age / Sex", "35 / M"),
+        ("Consultant", f"{SURGEON}, MS (Ortho), Sports Injury & Arthroscopy"),
+        ("Diagnosis", "Complete ACL tear with tear of posterior horn of medial meniscus,"),
+        ("", "right knee (MRI dated 12/11/2026)"),
+        ("Proposed procedure", "Arthroscopic ACL reconstruction with partial medial"),
+        ("", "meniscectomy, right knee"),
+        ("Planned admission", ""),
+        ("Expected stay", f"{EST_STAY_DAYS} days"),
+        ("Room category", EST_ROOM),
+    ]
+    y = 312
+    for label, value in rows:
+        page.text((80, y), label, 21, fill=GREY)
+        page.text((400, y), value, 21, "Medium")
+        if label == "Planned admission":
+            page.hand((394, y - 14), f"{EST_PLANNED:%d/%m/%y}  ({EST_PLANNED:%a})", 46, angle=1.5)
+            y += 22
+        y += 40
+    y = _table(page, y + 24, EST_LINES, show_dates=False)
+    page.text((80, y), "Amount in words: Rupees Four Lakh Fifty Thousand only", 21, "Medium")
+    notes = [
+        "1. This is an estimate; the final bill may vary with clinical course.",
+        "2. Extra stay, room upgrade and non-payable consumables are charged separately.",
+        "3. Cashless treatment is subject to insurer / TPA pre-authorization.",
+        "4. Estimate valid for 30 days from the date above.",
+    ]
+    y += 60
+    page.text((80, y), "Terms", 22, "SemiBold")
+    for note in notes:
+        y += 36
+        page.text((80, y), note, 19, fill=GREY)
+    page.hand((90, y + 70), "Pt has 2 policies - send pre-auth to both", 46, angle=-2)
+    page.hand((90, y + 140), "Pre-op: CBC, ECG, PAC on 13/12", 42, angle=-1)
+    page.hand((860, y + 150), "R. Mehta", 60, angle=5)
+    page.text((860, y + 235), f"{SURGEON}", 19, fill=GREY)
+    return page.image
+
+
+# --------------------------------------------------------------------------------------
+# Degradation: a flatbed scan and a phone photo
+# --------------------------------------------------------------------------------------
+
+
+def scan(image: Image.Image, seed: int) -> Image.Image:
+    rgb = np.array(image)
+    pipeline = AugraphyPipeline(
+        ink_phase=[InkBleed(intensity_range=(0.2, 0.3), kernel_size=(3, 3), severity=(0.2, 0.25))],
+        paper_phase=[
+            NoiseTexturize(sigma_range=(2, 4), turbulence_range=(2, 3)),
+            SubtleNoise(subtle_range=6),
+        ],
+        post_phase=[Jpeg(quality_range=(80, 85))],
+        random_seed=seed,
+    )
+    scanned = pipeline(rgb)
+    # A slightly crooked page on the scanner bed, for the deskew step to correct.
+    h, w = scanned.shape[:2]
+    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), 1.1, 1.0)
+    tilted = cv2.warpAffine(scanned, matrix, (w, h), borderValue=(248, 248, 246))
+    return Image.fromarray(tilted)
+
+
+def photograph(image: Image.Image, seed: int) -> Image.Image:
+    rng = np.random.default_rng(seed)
+    doc = np.array(image)
+    h, w = doc.shape[:2]
+    canvas_w, canvas_h = 1700, 2200
+    # A wooden-desk-ish background: warm base, low-frequency blotches, fine grain.
+    base = np.full((canvas_h, canvas_w, 3), (92, 68, 48), dtype=np.float32)
+    blotch = cv2.resize(rng.normal(0, 18, (22, 17)).astype(np.float32), (canvas_w, canvas_h))
+    grain = rng.normal(0, 6, (canvas_h, canvas_w)).astype(np.float32)
+    background = np.clip(base + (blotch + grain)[..., None], 0, 255).astype(np.uint8)
+
+    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    dst = np.float32([[180, 150], [1530, 230], [1580, 2060], [120, 1990]])
+    matrix = cv2.getPerspectiveTransform(src, dst)
+    warped = cv2.warpPerspective(doc, matrix, (canvas_w, canvas_h))
+    mask = cv2.warpPerspective(np.full((h, w), 255, np.uint8), matrix, (canvas_w, canvas_h))
+    mask = cv2.GaussianBlur(mask, (5, 5), 0)[..., None] / 255.0
+    photo = (warped * mask + background * (1 - mask)).astype(np.uint8)
+
+    pipeline = AugraphyPipeline(
+        post_phase=[
+            LightingGradient(
+                light_position=(1200, 300),
+                max_brightness=255,
+                min_brightness=150,
+                mode="gaussian",
+                transparency=0.55,
+            ),
+            ShadowCast(
+                shadow_side="left",
+                shadow_vertices_range=(3, 5),
+                shadow_width_range=(0.3, 0.4),
+                shadow_height_range=(0.5, 0.7),
+                shadow_opacity_range=(0.25, 0.3),
+                shadow_iterations_range=(1, 1),
+                shadow_blur_kernel_range=(151, 201),
+            ),
+        ],
+        random_seed=seed,
+    )
+    lit = pipeline(photo)
+    lit = cv2.GaussianBlur(lit, (3, 3), 0.6)
+    return Image.fromarray(lit)
+
+
+# --------------------------------------------------------------------------------------
+# MRI report: a minimal text-layer PDF (Helvetica, WinAnsi), so pypdf can read it back
+# --------------------------------------------------------------------------------------
+
+
+def _pdf_escape(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _wrap(s: str, width: int) -> list[str]:
+    words, lines, current = s.split(), [], ""
+    for word in words:
+        if current and len(current) + 1 + len(word) > width:
+            lines.append(current)
+            current = word
+        else:
+            current = f"{current} {word}".strip()
+    return [*lines, current] if current else lines
+
+
+class PdfPage:
+    def __init__(self) -> None:
+        self.ops: list[str] = []
+        self.y = 800.0
+
+    def text(self, s: str, *, x=56.0, size=10.0, bold=False, gap=None) -> None:
+        face = "F2" if bold else "F1"
+        self.ops.append(f"BT /{face} {size} Tf {x:.1f} {self.y:.1f} Td ({_pdf_escape(s)}) Tj ET")
+        self.y -= gap if gap is not None else size * 1.45
+
+    def para(self, s: str, *, x=56.0, size=10.0, width=96, bold=False) -> None:
+        for line in _wrap(s, width):
+            self.text(line, x=x, size=size, bold=bold)
+
+    def rule(self, gap=10.0) -> None:
+        self.ops.append(f"0.6 w 56 {self.y + 6:.1f} m 539 {self.y + 6:.1f} l S")
+        self.y -= gap
+
+    def space(self, points: float) -> None:
+        self.y -= points
+
+
+def write_pdf(pages: list[PdfPage], path: Path, title: str) -> None:
+    objects: list[bytes] = []
+
+    def add(body: str | bytes) -> int:
+        objects.append(body.encode("latin-1") if isinstance(body, str) else body)
+        return len(objects)
+
+    catalog = add("")  # placeholder, filled once the page tree exists
+    pages_id = add("")
+    f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    f2 = add(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+    )
+    kids = []
+    for page in pages:
+        stream = "\n".join(page.ops).encode("latin-1")
+        content = add(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+        kids.append(
+            add(
+                f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 595 842] "
+                f"/Resources << /Font << /F1 {f1} 0 R /F2 {f2} 0 R >> >> "
+                f"/Contents {content} 0 R >>"
+            )
+        )
+    objects[catalog - 1] = f"<< /Type /Catalog /Pages {pages_id} 0 R >>".encode()
+    refs = " ".join(f"{k} 0 R" for k in kids)
+    objects[pages_id - 1] = f"<< /Type /Pages /Kids [{refs}] /Count {len(kids)} >>".encode()
+    info = add(f"<< /Title ({_pdf_escape(title)}) /Producer (DuCO synthetic inputs) >>")
+
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += (
+        f"trailer\n<< /Size {len(objects) + 1} /Root {catalog} 0 R /Info {info} 0 R >>\n"
+        f"startxref\n{xref}\n%%EOF\n"
+    ).encode()
+    path.write_bytes(bytes(out))
+
+
+def _mri_header(page: PdfPage, page_no: int) -> None:
+    page.text("Harbourline Diagnostics - MRI & CT Centre", size=15, bold=True, gap=18)
+    page.text("22 Linking Road, Santacruz (W), Mumbai 400054  |  NABL / AERB registered", size=8.5)
+    page.rule(gap=14)
+    page.text(
+        f"MRI REPORT                                                  Page {page_no} of 2",
+        size=11,
+        bold=True,
+        gap=18,
+    )
+
+
+def build_mri_pages() -> list[PdfPage]:
+    p1 = PdfPage()
+    _mri_header(p1, 1)
+    for label, value in [
+        ("Patient", "Aarav Sen                        Age / Sex: 35 / M"),
+        ("Patient ID", "HD-MR-2026-55412             Referred by: Dr. Rohan Mehta, MS (Ortho)"),
+        ("Date of scan", "12/11/2026                         Reported: 12/11/2026"),
+        ("Study", "MRI RIGHT KNEE (non-contrast), 3.0 T"),
+    ]:
+        p1.text(f"{label}:", size=10, bold=True, gap=0)
+        p1.text(value, x=150, size=10)
+    p1.rule(gap=16)
+    p1.text("CLINICAL HISTORY", bold=True, size=10.5)
+    p1.para(
+        "Twisting injury to the right knee while playing football on 08/11/2026. Pain, "
+        "swelling and episodes of giving way since the injury."
+    )
+    p1.space(8)
+    p1.text("TECHNIQUE", bold=True, size=10.5)
+    p1.para(
+        "Multiplanar multisequence MR imaging of the right knee (PD fat-saturated, T1 and T2 "
+        "weighted) without intravenous contrast."
+    )
+    p1.space(8)
+    p1.text("FINDINGS", bold=True, size=10.5)
+    findings = [
+        ("Anterior cruciate ligament", MRI_FINDINGS["acl"]),
+        ("Posterior cruciate ligament", "Intact, normal signal and course."),
+        ("Medial meniscus", MRI_FINDINGS["medial_meniscus"]),
+        ("Lateral meniscus", "Intact. No tear."),
+        ("Collateral ligaments", "Medial and lateral collateral ligaments are intact."),
+        (
+            "Bones",
+            "Bone marrow contusions in the lateral femoral condyle and posterolateral tibial "
+            "plateau, consistent with a pivot-shift mechanism. No fracture.",
+        ),
+        ("Joint", "Moderate joint effusion. Articular cartilage is preserved."),
+        ("Extensor mechanism", "Quadriceps and patellar tendons are intact."),
+    ]
+    for label, text in findings:
+        p1.space(4)
+        p1.text(f"{label}:", bold=True, size=10)
+        p1.para(text, x=72, width=92)
+
+    p2 = PdfPage()
+    _mri_header(p2, 2)
+    p2.text(
+        "Patient: Aarav Sen   |   Patient ID: HD-MR-2026-55412   |   Study: MRI RIGHT KNEE", size=9
+    )
+    p2.rule(gap=16)
+    p2.text("IMPRESSION", bold=True, size=11)
+    for i, item in enumerate(MRI_IMPRESSION, start=1):
+        p2.para(f"{i}. {item}", x=62, width=94, size=10.5)
+        p2.space(2)
+    p2.space(10)
+    p2.text("ADVICE", bold=True, size=10.5)
+    p2.para("Clinical and orthopaedic correlation.")
+    p2.space(40)
+    p2.text("Dr. Kavita Rao, MD (Radiodiagnosis)", bold=True)
+    p2.text("Consultant Radiologist, Reg. No. MMC-2011/04/1877 (fictional)")
+    p2.space(10)
+    p2.text("This report is electronically signed. Images are available on request.", size=8.5)
+    return [p1, p2]
+
+
+# --------------------------------------------------------------------------------------
+
+
+def generate(out: Path, seed: int = SEED) -> dict[str, Path]:
+    random.seed(seed)
+    np.random.seed(seed)
+    cv2.setRNGSeed(seed)
+    out.mkdir(parents=True, exist_ok=True)
+    paths = {
+        "pt_invoice": out / "pt_invoice.png",
+        "mri_report": out / "mri_report.pdf",
+        "surgeon_estimate": out / "surgeon_estimate.jpg",
+        "voice_transcript": out / "voice_transcript.txt",
+    }
+    scan(render_pt_invoice(), seed).save(paths["pt_invoice"], optimize=True)
+    photograph(render_estimate(), seed + 1).save(paths["surgeon_estimate"], quality=88)
+    write_pdf(build_mri_pages(), paths["mri_report"], "MRI Right Knee - Aarav Sen")
+    paths["voice_transcript"].write_text(TRANSCRIPT, encoding="utf-8")
+    return paths
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, default=Path(__file__).parent.parent / "inputs")
+    parser.add_argument("--seed", type=int, default=SEED)
+    args = parser.parse_args()
+    for kind, path in generate(args.out, args.seed).items():
+        print(f"{kind:<18} {path}  ({path.stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    main()
