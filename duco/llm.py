@@ -12,6 +12,7 @@ import json
 import mimetypes
 import os
 import tempfile
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -101,6 +102,76 @@ def _write_atomic(path: Path, data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+class CitedPassage(BaseModel):
+    """One citation from a citations-enabled reply: the claim and the document text behind it."""
+
+    claim: str
+    cited_text: str
+    document_index: int
+    page: int | None = None
+    """First cited page, 1-based, for PDF documents."""
+
+
+class Citations(BaseModel):
+    passages: list[CitedPassage]
+
+
+def _call[T: BaseModel](
+    schema: type[T],
+    *,
+    system: str,
+    content: list[dict[str, Any]],
+    model: str | None,
+    request: Callable[[str], Any],
+    parse: Callable[[Any], T | None],
+) -> T:
+    """Cache lookup, offline guard, the API request, stop-reason checks and the cache write."""
+    settings = get_settings()
+    model = model or settings.model
+    key = cache_key(model=model, system=system, content=content, schema=schema)
+    path = settings.llm_cache_dir / f"{key}.json"
+    if path.exists():
+        return schema.model_validate(json.loads(path.read_text())["output"])
+    if settings.offline:
+        raise LLMCacheMiss(f"{schema.__name__}: no cached response {key[:12]} (offline mode)")
+
+    response = request(model)
+    if response.stop_reason == "refusal":
+        details = response.stop_details
+        raise LLMRefusal(getattr(details, "category", None), getattr(details, "explanation", None))
+    if response.stop_reason == "max_tokens":
+        raise LLMError(f"{schema.__name__}: reply truncated at {MAX_TOKENS} tokens")
+    result = parse(response)
+    if result is None:
+        raise LLMError(f"{schema.__name__}: reply did not match the schema")
+
+    _write_atomic(
+        path,
+        {
+            "model": response.model,
+            "schema": schema.__name__,
+            "request_id": response._request_id,
+            "usage": {
+                "input_tokens": response.usage.input_tokens,
+                "output_tokens": response.usage.output_tokens,
+            },
+            "output": result.model_dump(mode="json"),
+        },
+    )
+    return result
+
+
+def _messages(system: str, content: list[dict[str, Any]], model: str) -> dict[str, Any]:
+    return {
+        "model": model,
+        "max_tokens": MAX_TOKENS,
+        "system": system,
+        "messages": [{"role": "user", "content": content}],
+        "betas": [FALLBACK_BETA],
+        "fallbacks": "default",
+    }
+
+
 def structured[T: BaseModel](
     *,
     system: str,
@@ -114,44 +185,47 @@ def structured[T: BaseModel](
     Raises `LLMCacheMiss` offline, `LLMRefusal` on a decline, `LLMError` on a truncated or
     unparseable reply. Nothing is cached unless the reply validated against `schema`.
     """
-    settings = get_settings()
-    model = model or settings.model
-    key = cache_key(model=model, system=system, content=content, schema=schema)
-    path = settings.llm_cache_dir / f"{key}.json"
-    if path.exists():
-        return schema.model_validate(json.loads(path.read_text())["output"])
-    if settings.offline:
-        raise LLMCacheMiss(f"{schema.__name__}: no cached response {key[:12]} (offline mode)")
-
-    response = _client().beta.messages.parse(
-        model=model,
-        max_tokens=MAX_TOKENS,
+    return _call(
+        schema,
         system=system,
-        messages=[{"role": "user", "content": content}],
-        output_format=schema,
-        betas=[FALLBACK_BETA],
-        fallbacks="default",
+        content=content,
+        model=model,
+        request=lambda m: _client().beta.messages.parse(
+            **_messages(system, content, m), output_format=schema
+        ),
+        parse=lambda response: response.parsed_output,
     )
-    if response.stop_reason == "refusal":
-        details = response.stop_details
-        raise LLMRefusal(getattr(details, "category", None), getattr(details, "explanation", None))
-    if response.stop_reason == "max_tokens":
-        raise LLMError(f"{schema.__name__}: reply truncated at {MAX_TOKENS} tokens")
-    parsed = response.parsed_output
-    if parsed is None:
-        raise LLMError(f"{schema.__name__}: reply did not match the schema")
 
-    _write_atomic(
-        path,
-        {
-            "model": response.model,
-            "schema": schema.__name__,
-            "request_id": response._request_id,
-            "usage": {
-                "input_tokens": response.usage.input_tokens,
-                "output_tokens": response.usage.output_tokens,
-            },
-            "output": parsed.model_dump(mode="json"),
-        },
-    )
-    return parsed
+
+def cited(
+    *, system: str, content: list[dict[str, Any]], model: str | None = None
+) -> list[CitedPassage]:
+    """Ask a question about citation-enabled documents and return every cited passage.
+
+    Citations and structured output can't share a request, so this is a separate call. The
+    passages are an independent second reading that callers compare with `structured()`.
+    Raises like `structured()`; a reply with no citations is an `LLMError`.
+    """
+
+    def parse(response: Any) -> Citations | None:
+        passages = [
+            CitedPassage(
+                claim=block.text.strip(),
+                cited_text=citation.cited_text,
+                document_index=citation.document_index,
+                page=getattr(citation, "start_page_number", None),
+            )
+            for block in response.content
+            if block.type == "text" and block.citations
+            for citation in block.citations
+        ]
+        return Citations(passages=passages) if passages else None
+
+    return _call(
+        Citations,
+        system=system,
+        content=content,
+        model=model,
+        request=lambda m: _client().beta.messages.create(**_messages(system, content, m)),
+        parse=parse,
+    ).passages

@@ -22,6 +22,8 @@ class FakeMessages:
         self.calls.append(kwargs)
         return self.response
 
+    create = parse
+
 
 def _response(stop_reason="end_turn", parsed=None, details=None):
     return SimpleNamespace(
@@ -135,3 +137,47 @@ def test_content_blocks_for_the_input_documents():
 def test_unsupported_image_type_is_rejected():
     with pytest.raises(ValueError):
         llm.image_block(REPO_ROOT / "inputs" / "voice_transcript.txt")
+
+
+def _cited_response(blocks):
+    return SimpleNamespace(
+        stop_reason="end_turn",
+        stop_details=None,
+        content=blocks,
+        model="claude-sonnet-5-5",
+        usage=SimpleNamespace(input_tokens=900, output_tokens=40),
+        _request_id="req_cite",
+    )
+
+
+def _text(text, citations=None):
+    return SimpleNamespace(type="text", text=text, citations=citations)
+
+
+ACL_CITATION = SimpleNamespace(
+    cited_text="Complete tear of the anterior cruciate ligament, right knee.",
+    document_index=0,
+    start_page_number=2,
+    end_page_number=3,
+)
+
+
+def _cite():
+    return llm.cited(system="sys", content=[llm.text_block("Quote the impression.")])
+
+
+def test_cited_returns_each_passage_with_its_page(gateway):
+    messages = gateway(
+        response=_cited_response([_text("Impression: "), _text(" ACL torn. ", [ACL_CITATION])])
+    )
+    (passage,) = _cite()
+    assert (passage.claim, passage.page, passage.document_index) == ("ACL torn.", 2, 0)
+    assert passage.cited_text == ACL_CITATION.cited_text
+    assert "output_format" not in messages.calls[0]  # citations can't share a request with it
+    assert _cite() == [passage] and len(messages.calls) == 1  # replayed from the cache
+
+
+def test_a_reply_without_citations_is_an_error(gateway):
+    gateway(response=_cited_response([_text("No citations here.")]))
+    with pytest.raises(llm.LLMError):
+        _cite()
