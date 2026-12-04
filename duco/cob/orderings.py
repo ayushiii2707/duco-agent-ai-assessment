@@ -38,14 +38,17 @@ def label(case: ClaimCase, schedules: dict[str, PolicySchedule], sequence: list[
 
 
 def irdai_orderings(case: ClaimCase, schedules: dict[str, PolicySchedule]) -> list[Ordering]:
-    """Every order in which the patient may claim their policies."""
+    """Every order in which the patient may claim their policies; none if no policy covers them."""
+    policies = eligible_policies(case, schedules)
+    if not policies:
+        return []
     return [
         Ordering(
             claim_id=case.claim_id,
             sequence=list(sequence),
             label=label(case, schedules, list(sequence)),
         )
-        for sequence in permutations(eligible_policies(case, schedules))
+        for sequence in permutations(policies)
     ]
 
 

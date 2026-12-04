@@ -1,5 +1,7 @@
 """Ordering enumeration and ranking (cob-india skill: OOP, upfront, sum insured, convention)."""
 
+import pytest
+
 from duco.cob.optimizer import optimize
 from duco.cob.orderings import irdai_orderings
 from duco.schemas import Framework
@@ -30,6 +32,17 @@ def test_a_patient_on_one_policy_has_one_ordering(cases, schedules):
     only_a = {A: schedules[A]}
     (ordering,) = irdai_orderings(_case(cases, gx.SURGERY_CLAIM), only_a)
     assert ordering.sequence == [A]
+
+
+def test_a_patient_no_policy_covers_has_no_ordering(cases, schedules):
+    stranger = _case(cases, gx.SURGERY_CLAIM).model_copy(update={"patient_id": "P-UNKNOWN"})
+    assert irdai_orderings(stranger, schedules) == []
+
+
+def test_optimize_refuses_a_claim_no_policy_covers(cases, schedules):
+    stranger = _case(cases, gx.SURGERY_CLAIM).model_copy(update={"patient_id": "P-UNKNOWN"})
+    with pytest.raises(ValueError, match="no policy that covers"):
+        optimize([stranger], schedules)
 
 
 def test_four_strategies_ranked_like_the_fixture(cases, schedules, strategies):
