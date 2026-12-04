@@ -355,3 +355,104 @@ def route_after_submit(state: AgentState) -> tuple[str, str]:
     if waiting:
         return "done", f"{len(waiting)} submission(s) not accepted; see the trace"
     return "done", "every claim and pre-auth accepted, at the engine's amounts"
+
+
+# --- Insurer queries -----------------------------------------------------------------------
+
+
+def handle_query(state: AgentState, *, insurer: InsurerClient) -> Update:
+    """Answer each open query with the documents it asks for, when the run holds them.
+
+    The reply goes to the insurer's Communication; its answer is recorded and checked like a
+    first answer. A request for a document the run doesn't have, or a query still open after
+    everything asked for was sent, goes to a person: sending the same thing again can't help.
+    """
+    held = {doc.doc_id for doc in state.documents}
+    subs = list(state.submissions)
+    queries: list[InsurerQuery] = []
+    issues: list[ValidationIssue] = []
+    events: list[TraceEvent] = []
+    start = len(insurer.calls)
+    for query in state.queries:
+        if query.answered:
+            queries.append(query)
+            continue
+        label = f"{query.claim_id} → {query.policy_id}"
+        missing = [d for d in query.requested_documents if d not in held]
+        if missing:
+            queries.append(query)
+            issues.append(
+                ValidationIssue(
+                    node="handle_query",
+                    check="query_needs_documents",
+                    message=f"{label}: the insurer asks for {', '.join(missing)}, "
+                    "which this run does not have",
+                    retryable=False,
+                )
+            )
+            continue
+        i = next(
+            n
+            for n, s in enumerate(subs)
+            if (s.policy_id, s.claim_id) == (query.policy_id, query.claim_id)
+        )
+        sub = subs[i]
+        pended = ClaimDecision(
+            policy_id=sub.policy_id,
+            claim_id=sub.claim_id,
+            use=sub.use,
+            status=DecisionStatus.QUERIED,
+            disposition=sub.disposition,
+            query=query,
+            query_id=query.query_id,
+        )
+        try:
+            decision = insurer.answer_query(
+                pended,
+                attachments=query.requested_documents,
+                message=f"Attached as requested: {', '.join(query.requested_documents)}.",
+            )
+        except InsurerError as exc:
+            queries.append(query)
+            issues.append(exc.to_issue("handle_query"))
+            continue
+        sent = sub.model_copy(
+            update={"attachments": [*sub.attachments, *query.requested_documents]}
+        )
+        outcome = record("handle_query", sent, decision, engine_step(state, sub))
+        subs[i] = outcome.submission
+        events += outcome.events
+        issues += outcome.issues
+        if outcome.submission.status is SubmissionStatus.QUERIED:
+            queries += outcome.queries
+            issues.append(
+                ValidationIssue(
+                    node="handle_query",
+                    check="query_still_open",
+                    message=f"{label}: still open after sending "
+                    f"{', '.join(query.requested_documents)}: {decision.disposition}",
+                    retryable=False,
+                )
+            )
+        else:
+            queries.append(query.model_copy(update={"answered": True}))
+    result = checked(state, "handle_query", issues)
+    return {
+        **result,
+        "submissions": subs,
+        "letters": _letters(state.letters, subs),
+        "queries": queries,
+        "trace": calls_since(insurer, start) + events + result.get("trace", []),
+    }
+
+
+def route_after_query(state: AgentState) -> tuple[str, str]:
+    """Back to filing once answered; a reply the insurer couldn't receive is sent again."""
+    if state.validation_errors:
+        final = [i for i in state.validation_errors if not i.retryable]
+        if final:
+            return "human_review", f"{len(final)} query problem(s) a retry cannot fix"
+        if state.retries.get("handle_query", 0) <= MAX_RETRIES:
+            return "ask_again", "the reply did not reach the insurer; sending it again"
+        return "human_review", f"the reply failed after {MAX_RETRIES} retries"
+    return "continue", "query answered; filing the rest of the plan"

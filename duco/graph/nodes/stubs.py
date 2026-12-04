@@ -132,11 +132,6 @@ def critique_letter(state: AgentState) -> Update:
     return {"letters": letters, **checked(state, "draft_letter", [])}
 
 
-def handle_query(state: AgentState) -> Update:
-    queries = [q.model_copy(update={"answered": True}) for q in state.queries]
-    return {"queries": queries}
-
-
 def render_outputs(state: AgentState) -> Update:
     return {"trace": [_stub_note("no output files yet")]}
 

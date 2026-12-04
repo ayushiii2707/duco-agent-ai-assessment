@@ -58,8 +58,7 @@ def test_full_case_visits_every_stage(full_run):
     assert len(state.strategies) == 4
     assert state.recommendation is not None
     assert {letter.policy_id for letter in state.letters} == {"PLAN-A", "PLAN-B"}
-    statuses = {letter.policy_id: letter.status for letter in state.letters}
-    assert statuses == {"PLAN-A": LetterStatus.ACCEPTED, "PLAN-B": LetterStatus.QUERY_RAISED}
+    assert all(letter.status is LetterStatus.ACCEPTED for letter in state.letters)
 
 
 def test_trace_file_is_chained_and_mirrors_node_events(full_run):
