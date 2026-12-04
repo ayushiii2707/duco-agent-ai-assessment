@@ -1,6 +1,19 @@
 #!/bin/sh
 # Block pushes to main and enforce branch naming; main only changes via merged PRs.
+# Tags are releases (vX.Y.Z) or archived branch tips (archive/<branch>), not branches.
 while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/tags/*)
+      tag=${remote_ref#refs/tags/}
+      if ! printf '%s' "$tag" | grep -Eq '^(v[0-9]+\.[0-9]+\.[0-9]+|archive/[a-z0-9._/-]+)$'; then
+        echo "Tag '$tag' must be a release (vX.Y.Z) or an archived branch (archive/<branch>)" >&2
+        exit 1
+      fi
+      continue
+      ;;
+    refs/heads/*) ;;
+    *) continue ;;
+  esac
   branch=${remote_ref#refs/heads/}
   if [ "$branch" = "main" ]; then
     echo "Pushing to main is not allowed. Push your branch and open a PR:" >&2
