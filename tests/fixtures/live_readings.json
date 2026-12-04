@@ -1,0 +1,571 @@
+{
+ "_note": "What the real readers returned for the four inputs on 2026-12-04 (gpt-5.5, both passes agreed, no issues). Replayed by tests instead of calling the LLM.",
+ "extractions": [
+  {
+   "doc_id": "pt_invoice",
+   "kind": "pt_invoice",
+   "fields": {
+    "provider_name": {
+     "value": "Bandstand Physiotherapy Centre",
+     "evidence_quote": "Bandstand Physiotherapy Centre",
+     "source": "pt_invoice",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "invoice_number": {
+     "value": "BPC/26-27/1184",
+     "evidence_quote": "Invoice No: BPC/26-27/1184",
+     "source": "pt_invoice",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "invoice_date": {
+     "value": "20/11/2026",
+     "evidence_quote": "Invoice Date: 20/11/2026",
+     "source": "pt_invoice",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "patient_name": {
+     "value": "Priya Sen",
+     "evidence_quote": "Patient\n\nPriya Sen",
+     "source": "pt_invoice",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "diagnosis": {
+     "value": "Chronic low back pain (non-radicular)",
+     "evidence_quote": "Diagnosis\n\nChronic low back pain (non-radicular)",
+     "source": "pt_invoice",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "treating_physiotherapist": {
+     "value": "Dr. Neha Kapoor, BPT, MPT (Musculoskeletal)",
+     "evidence_quote": "Treating physiotherapist\n\nDr. Neha Kapoor, BPT, MPT (Musculoskeletal)",
+     "source": "pt_invoice",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "amount_in_words": {
+     "value": "Rupees Thirty Thousand only",
+     "evidence_quote": "Amount in words: Rupees Thirty Thousand only",
+     "source": "pt_invoice",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "session_log": {
+     "value": "Mon 05/10/2026; Fri 09/10/2026; Mon 12/10/2026; Fri 16/10/2026; Mon 19/10/2026; Fri 23/10/2026; Mon 26/10/2026; Fri 30/10/2026; Mon 02/11/2026; Fri 06/11/2026; Mon 09/11/2026; Fri 13/11/2026; Mon 16/11/2026; Fri 20/11/2026",
+     "evidence_quote": "1.  Mon 05/10/2026\n2.  Fri 09/10/2026\n3.  Mon 12/10/2026\n4.  Fri 16/10/2026\n5.  Mon 19/10/2026\n6.  Fri 23/10/2026\n7.  Mon 26/10/2026\n8.  Fri 30/10/2026\n9.  Mon 02/11/2026\n10.  Fri 06/11/2026\n11.  Mon 09/11/2026\n12.  Fri 13/11/2026\n13.  Mon 16/11/2026\n14.  Fri 20/11/2026",
+     "source": "pt_invoice",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    }
+   },
+   "line_items": [
+    {
+     "description": {
+      "value": "Initial physiotherapy assessment (low complexity)",
+      "evidence_quote": "1  Initial physiotherapy assessment (low complexity)\nHistory, posture & movement screen, outcome measures\nDate(s): 05/10/2026\n1\n2,000\n2,000",
+      "source": "pt_invoice",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "amount_paise": {
+      "value": 200000,
+      "evidence_quote": "2,000",
+      "source": "pt_invoice",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "units": {
+      "value": 1,
+      "evidence_quote": "1",
+      "source": "pt_invoice",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "dates_of_service": {
+      "value": [
+       "2026-10-05"
+      ],
+      "evidence_quote": "05/10/2026",
+      "source": "pt_invoice",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     }
+    },
+    {
+     "description": {
+      "value": "Therapeutic exercise session, 45 min",
+      "evidence_quote": "2  Therapeutic exercise session, 45 min\nCore stabilisation, lumbar mobility, graded strengthening\nDate(s): 05/10/2026 - 20/11/2026 (log below)\n14\n2,000\n28,000",
+      "source": "pt_invoice",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "amount_paise": {
+      "value": 2800000,
+      "evidence_quote": "28,000",
+      "source": "pt_invoice",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "units": {
+      "value": 14,
+      "evidence_quote": "14",
+      "source": "pt_invoice",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "dates_of_service": {
+      "value": [
+       "2026-10-05",
+       "2026-10-09",
+       "2026-10-12",
+       "2026-10-16",
+       "2026-10-19",
+       "2026-10-23",
+       "2026-10-26",
+       "2026-10-30",
+       "2026-11-02",
+       "2026-11-06",
+       "2026-11-09",
+       "2026-11-13",
+       "2026-11-16",
+       "2026-11-20"
+      ],
+      "evidence_quote": "1.  Mon 05/10/2026\n2.  Fri 09/10/2026\n3.  Mon 12/10/2026\n4.  Fri 16/10/2026\n5.  Mon 19/10/2026\n6.  Fri 23/10/2026\n7.  Mon 26/10/2026\n8.  Fri 30/10/2026\n9.  Mon 02/11/2026\n10.  Fri 06/11/2026\n11.  Mon 09/11/2026\n12.  Fri 13/11/2026\n13.  Mon 16/11/2026\n14.  Fri 20/11/2026",
+      "source": "pt_invoice",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     }
+    }
+   ],
+   "stated_total_paise": {
+    "value": 3000000,
+    "evidence_quote": "₹30,000",
+    "source": "pt_invoice",
+    "region": null,
+    "page": null,
+    "confidence": 1.0
+   },
+   "findings": [],
+   "passes_agree": true,
+   "arithmetic_ok": true,
+   "confidence": 1.0
+  },
+  {
+   "doc_id": "surgeon_estimate",
+   "kind": "surgeon_estimate",
+   "fields": {
+    "provider_name": {
+     "value": "SEAVIEW ORTHOPAEDIC & SPORTS INJURY HOSPITAL",
+     "evidence_quote": "SEAVIEW ORTHOPAEDIC & SPORTS INJURY HOSPITAL",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "patient_name": {
+     "value": "AARAV SEN",
+     "evidence_quote": "Patient Name: AARAV SEN",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "treating_doctor": {
+     "value": "DR. ROHAN MEHTA, MS (ORTHO)",
+     "evidence_quote": "Doctor Name: DR. ROHAN MEHTA, MS (ORTHO)",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "diagnosis": {
+     "value": "Complete ACL tear with tear of posterior horn of medial meniscus, right knee (MRI dated 12/11/2026)",
+     "evidence_quote": "Diagnosis: Complete ACL tear with tear of posterior horn of medial meniscus, right knee (MRI dated 12/11/2026)",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "procedure": {
+     "value": "ARTHROSCOPIC ACL RECONSTRUCTION (HAMSTRING AUTOGRAFT) + PARTIAL MEDIAL MENISCECTOMY, RIGHT KNEE",
+     "evidence_quote": "Surgery/Procedure: ARTHROSCOPIC ACL RECONSTRUCTION (HAMSTRING AUTOGRAFT) + PARTIAL MEDIAL MENISCECTOMY, RIGHT KNEE",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "planned_date": {
+     "value": "15/12/26 (Tue)",
+     "evidence_quote": "Date of Admission: 15/12/26 (Tue)",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "length_of_stay": {
+     "value": "2 DAYS (WARD); ICU NOT EXPECTED",
+     "evidence_quote": "Expected Duration of stay: 2 DAYS (WARD); ICU NOT EXPECTED",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "room_category": {
+     "value": "Twin sharing",
+     "evidence_quote": "Bed category Standard (3-bed) Twin sharing Single",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "room_rent_per_day": {
+     "value": "2500/- per day",
+     "evidence_quote": "Bed charges 1800/- per day 2500/- per day 4500/- per day",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    },
+    "amount_in_words": {
+     "value": "Rs. Four Lakh Fifty Thousand only",
+     "evidence_quote": "Twin opted - Rs. Four Lakh Fifty Thousand only",
+     "source": "surgeon_estimate",
+     "region": null,
+     "page": null,
+     "confidence": 1.0
+    }
+   },
+   "line_items": [
+    {
+     "description": {
+      "value": "ACL reconstruction PKG (surgeon, OT, anaesthesia)",
+      "evidence_quote": "ACL reconstruction PKG (surgeon, OT, anaesthesia) 3,20,000 3,50,000 3,90,000",
+      "source": "surgeon_estimate",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "amount_paise": {
+      "value": 35000000,
+      "evidence_quote": "3,50,000",
+      "source": "surgeon_estimate",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "units": null,
+     "dates_of_service": null
+    },
+    {
+     "description": {
+      "value": "Partial medial meniscectomy (same sitting)",
+      "evidence_quote": "Partial medial meniscectomy (same sitting) 90,000 1,00,000 1,10,000",
+      "source": "surgeon_estimate",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "amount_paise": {
+      "value": 10000000,
+      "evidence_quote": "1,00,000",
+      "source": "surgeon_estimate",
+      "region": null,
+      "page": null,
+      "confidence": 1.0
+     },
+     "units": null,
+     "dates_of_service": null
+    }
+   ],
+   "stated_total_paise": {
+    "value": 45000000,
+    "evidence_quote": "4,50,000",
+    "source": "surgeon_estimate",
+    "region": null,
+    "page": null,
+    "confidence": 1.0
+   },
+   "findings": [],
+   "passes_agree": true,
+   "arithmetic_ok": true,
+   "confidence": 1.0
+  },
+  {
+   "doc_id": "mri_report",
+   "kind": "mri_report",
+   "fields": {
+    "patient_name": {
+     "value": "Aarav Sen",
+     "evidence_quote": "Patient:              Aarav Sen            Age / Sex: 35 / M",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    "age_sex": {
+     "value": "35 / M",
+     "evidence_quote": "Patient:              Aarav Sen            Age / Sex: 35 / M",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    "scan_date": {
+     "value": "12/11/2026",
+     "evidence_quote": "Date of scan:         12/11/2026            Reported: 12/11/2026",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    "study": {
+     "value": "MRI RIGHT KNEE (non-contrast), 3.0 T",
+     "evidence_quote": "Study:                MRI RIGHT KNEE (non-contrast), 3.0 T",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    "laterality": {
+     "value": "RIGHT",
+     "evidence_quote": "Study:                MRI RIGHT KNEE (non-contrast), 3.0 T",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    "referring_doctor": {
+     "value": "Dr. Rohan Mehta, MS (Ortho)",
+     "evidence_quote": "Patient ID:           HD-MR-2026-55412        Referred by: Dr. Rohan Mehta, MS (Ortho)",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    "injury_date": {
+     "value": "08/11/2026",
+     "evidence_quote": "Twisting injury to the right knee while playing football on 08/11/2026.",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    "injury_mechanism": {
+     "value": "Twisting injury to the right knee while playing football",
+     "evidence_quote": "Twisting injury to the right knee while playing football on 08/11/2026.",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    }
+   },
+   "line_items": [],
+   "stated_total_paise": null,
+   "findings": [
+    {
+     "value": "Complete tear of the anterior cruciate ligament in its mid-substance, with discontinuity of\n   fibres and a lax, wavy residual stump.",
+     "evidence_quote": "Complete tear of the anterior cruciate ligament in its mid-substance, with discontinuity of\n   fibres and a lax, wavy residual stump.",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    {
+     "value": "Oblique tear of the posterior horn of the medial meniscus extending to the inferior\n  articular surface. No displaced meniscal fragment.",
+     "evidence_quote": "Oblique tear of the posterior horn of the medial meniscus extending to the inferior\n  articular surface. No displaced meniscal fragment.",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    {
+     "value": "Bone marrow contusions in the lateral femoral condyle and posterolateral tibial plateau,\n  consistent with a pivot-shift mechanism. No fracture.",
+     "evidence_quote": "Bone marrow contusions in the lateral femoral condyle and posterolateral tibial plateau,\n  consistent with a pivot-shift mechanism. No fracture.",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    {
+     "value": "Moderate joint effusion. Articular cartilage is preserved.",
+     "evidence_quote": "Moderate joint effusion. Articular cartilage is preserved.",
+     "source": "mri_report",
+     "region": null,
+     "page": 1,
+     "confidence": 1.0
+    },
+    {
+     "value": "1. Complete tear of the anterior cruciate ligament, right knee.",
+     "evidence_quote": "1. Complete tear of the anterior cruciate ligament, right knee.",
+     "source": "mri_report",
+     "region": null,
+     "page": 2,
+     "confidence": 1.0
+    },
+    {
+     "value": "2. Oblique tear of the posterior horn of the medial meniscus, right knee.",
+     "evidence_quote": "2. Oblique tear of the posterior horn of the medial meniscus, right knee.",
+     "source": "mri_report",
+     "region": null,
+     "page": 2,
+     "confidence": 1.0
+    },
+    {
+     "value": "3. Bone contusions of the lateral femoral condyle and posterolateral tibial plateau\n (pivot-shift pattern).",
+     "evidence_quote": "3. Bone contusions of the lateral femoral condyle and posterolateral tibial plateau\n (pivot-shift pattern).",
+     "source": "mri_report",
+     "region": null,
+     "page": 2,
+     "confidence": 1.0
+    },
+    {
+     "value": "4. Moderate joint effusion.",
+     "evidence_quote": "4. Moderate joint effusion.",
+     "source": "mri_report",
+     "region": null,
+     "page": 2,
+     "confidence": 1.0
+    }
+   ],
+   "passes_agree": true,
+   "arithmetic_ok": null,
+   "confidence": 1.0
+  },
+  {
+   "doc_id": "voice_transcript",
+   "kind": "voice_transcript",
+   "fields": {
+    "insurer_priya": {
+     "value": "Insurer1",
+     "evidence_quote": "Mine is with Insurer1 and Aarav's is with Insurer2, and each of us is also added on the other one's policy as a spouse.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "insurer_aarav": {
+     "value": "Insurer2",
+     "evidence_quote": "Mine is with Insurer1 and Aarav's is with Insurer2, and each of us is also added on the other one's policy as a spouse.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "pt_start_date": {
+     "value": "5th of October",
+     "evidence_quote": "from the 5th of October I did an assessment and then fourteen sessions at Bandstand Physiotherapy, the last one on the 20th of November.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "pt_last_session": {
+     "value": "20th of November",
+     "evidence_quote": "from the 5th of October I did an assessment and then fourteen sessions at Bandstand Physiotherapy, the last one on the 20th of November.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "pt_amount_paid": {
+     "value": "thirty thousand rupees",
+     "evidence_quote": "I've already paid the full thirty thousand rupees.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "injury_date": {
+     "value": "8th of November",
+     "evidence_quote": "I twisted my right knee playing football on the 8th of November.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "injury_mechanism": {
+     "value": "twisted my right knee playing football",
+     "evidence_quote": "I twisted my right knee playing football on the 8th of November.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "mri_date": {
+     "value": "12th",
+     "evidence_quote": "The MRI on the 12th showed a complete ACL tear and a tear in the medial meniscus.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "surgery_estimate": {
+     "value": "four and a half lakh",
+     "evidence_quote": "The estimate is four and a half lakh, and the admission is planned for the 15th of December.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    },
+    "planned_admission": {
+     "value": "15th of December",
+     "evidence_quote": "The estimate is four and a half lakh, and the admission is planned for the 15th of December.",
+     "source": "voice_transcript",
+     "region": null,
+     "page": null,
+     "confidence": 0.6
+    }
+   },
+   "line_items": [],
+   "stated_total_paise": null,
+   "findings": [],
+   "passes_agree": true,
+   "arithmetic_ok": null,
+   "confidence": 0.6
+  }
+ ],
+ "task_plan": {
+  "intents": [
+   "payer_order",
+   "out_of_pocket",
+   "preauth_letters",
+   "cost_flow_visual",
+   "audio_briefing"
+  ],
+  "people": [
+   "Priya Sen",
+   "Aarav Sen",
+   "Dr. Mehta"
+  ],
+  "claims_mentioned": [
+   "Priya Sen physiotherapy for lower back pain at Bandstand Physiotherapy from 5 Oct to 20 Nov, paid ₹30,000",
+   "Aarav Sen right knee MRI on 12 Nov showing complete ACL tear and medial meniscus tear",
+   "Aarav Sen planned arthroscopic surgery for ACL reconstruction plus meniscus treatment at Seaview Orthopaedic, estimated ₹4,50,000, admission planned 15 Dec"
+  ],
+  "briefing_languages": [
+   "en",
+   "hi"
+  ],
+  "rationale": "Priya and Aarav ask for insurer claim order, out-of-pocket and upfront hospital costs, surgery pre-authorization letters for both insurers, a money-flow visual, and an English and Hindi audio summary for their physiotherapy and knee surgery claims."
+ }
+}
