@@ -618,7 +618,8 @@ class SubmissionStatus(StrEnum):
     QUERIED = "queried"
     """The insurer asked for documents before deciding."""
     ACCEPTED = "accepted"
-    """Settled (claim) or authorized (pre-auth), and the amount matched the engine's."""
+    """Settled (claim) or authorized (pre-auth). The amount is then checked against the
+    engine's, and a difference goes to a person."""
     DENIED = "denied"
 
 
