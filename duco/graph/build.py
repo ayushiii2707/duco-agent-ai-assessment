@@ -4,17 +4,24 @@ import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from enum import Enum
 from functools import partial
 from pathlib import Path
 from typing import Any
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.errors import GraphInterrupt
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Command
+from pydantic import BaseModel
 
-from duco import llm
+from duco import llm, schemas
 from duco.clinical.coder import Chooser, llm_chooser
 from duco.config import get_settings
-from duco.graph.nodes import code, deliver, read, settle
+from duco.graph.nodes import code, deliver, read, settle, submit
 from duco.graph.nodes import stubs as n
 from duco.graph.trace import TraceWriter
 from duco.insurers import load_providers
@@ -24,6 +31,7 @@ from duco.schemas import AgentState, TaskPlan, TraceEventType
 
 NodeFn = Callable[[AgentState], dict[str, Any]]
 RouterFn = Callable[[AgentState], tuple[str, str]]
+Approver = Callable[[dict[str, Any]], dict[str, Any]]
 
 NODES: dict[str, NodeFn] = {
     "verify_codes": code.verify_codes,
@@ -31,7 +39,7 @@ NODES: dict[str, NodeFn] = {
     "adjudicate": settle.adjudicate,
     "validate_math": settle.validate_math,
     "human_review": n.human_review,
-    "approval_gate": n.approval_gate,
+    "approval_gate": submit.approval_gate,
     "submit_preauth": n.submit_preauth,
     "handle_query": n.handle_query,
     "final_answer": n.final_answer,
@@ -55,6 +63,16 @@ def _traced_node(name: str, fn: NodeFn, tracer: TraceWriter) -> NodeFn:
         events = [tracer.emit(TraceEventType.NODE_ENTER, node=name)]
         try:
             update = dict(fn(state))
+        except GraphInterrupt as paused:
+            # Not a failure: the run waits here for a person and this node runs again on resume.
+            asks = [i.value for i in paused.args[0]] if paused.args else []
+            tracer.emit(
+                TraceEventType.INTERRUPT,
+                node=name,
+                reason="paused for a person",
+                detail={"asks": asks},
+            )
+            raise
         except Exception as exc:
             tracer.emit(TraceEventType.ERROR, node=name, reason=repr(exc))
             raise
@@ -85,6 +103,7 @@ def build_graph(
     reviewer: Structured | None = llm.structured,
     services: Services | None = None,
     inputs_dir: Path | None = None,
+    checkpointer: BaseCheckpointSaver | None = None,
 ) -> CompiledStateGraph:
     """Nodes that need a service (readers, coder, insurer API, LLM reviewer, output folder)
     get it here, so the state stays plain data."""
@@ -152,7 +171,16 @@ def build_graph(
         n.route_after_critique,
         {"pass": "approval_gate", "retry": "draft_letter", "human_review": "human_review"},
     )
-    graph.add_edge("approval_gate", "submit_preauth")
+    branch(
+        "approval_gate",
+        submit.route_after_approval,
+        {
+            "submit": "submit_preauth",
+            "ask_again": "approval_gate",
+            "declined": "render_outputs",
+            "human_review": "human_review",
+        },
+    )
     branch(
         "submit_preauth",
         n.route_after_submit,
@@ -162,14 +190,56 @@ def build_graph(
     graph.add_edge("human_review", "final_answer")
     graph.add_edge("render_outputs", "final_answer")
     graph.add_edge("final_answer", END)
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
+
+
+def state_types() -> list[tuple[str, str]]:
+    """Every model and enum the state is built from: the only types a checkpoint restores."""
+    return [
+        (schemas.__name__, name)
+        for name, obj in vars(schemas).items()
+        if isinstance(obj, type)
+        and obj.__module__ == schemas.__name__
+        and issubclass(obj, BaseModel | Enum)
+    ]
+
+
+def new_checkpointer() -> InMemorySaver:
+    return InMemorySaver(serde=JsonPlusSerializer(allowed_msgpack_modules=state_types()))
 
 
 def new_run_id() -> str:
     return f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
 
 
-def run_case(
+def approve_all(request: dict[str, Any]) -> dict[str, Any]:
+    """Approves whatever the gate asks: for tests and `duco run --approve`, never a default."""
+    return {"approved": True, "approver": "auto-approve (--approve)"}
+
+
+@dataclass
+class Run:
+    """A graph run that can pause at an interrupt and be resumed in the same process."""
+
+    graph: CompiledStateGraph
+    config: dict[str, Any]
+    trace_path: Path
+    result: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def pending(self) -> list[Any]:
+        """What the paused run is asking a person, or [] when it has finished."""
+        return [i.value for i in self.result.get("__interrupt__", [])]
+
+    @property
+    def state(self) -> AgentState:
+        return AgentState.model_validate(self.graph.get_state(self.config).values)
+
+    def resume(self, answer: Any) -> None:
+        self.result = self.graph.invoke(Command(resume=answer), self.config)
+
+
+def start_run(
     *,
     user_query: str = "",
     task_plan: TaskPlan | None = None,
@@ -180,8 +250,8 @@ def run_case(
     png: bool = True,
     services: Services | None = None,
     inputs_dir: Path | None = None,
-) -> tuple[AgentState, Path]:
-    """Run the graph once. Returns the final state and the path of its trace.jsonl.
+) -> Run:
+    """Run the graph until it finishes or pauses for a person; see `Run.resume`.
 
     The insurers are the in-process mock API under `scenario` unless a client is given.
     Output files go to runs/<id>/outputs; `png=False` skips the slow chart images.
@@ -197,7 +267,31 @@ def run_case(
         png=png,
         services=services,
         inputs_dir=inputs_dir,
+        checkpointer=new_checkpointer(),
     )
+    run = Run(graph, {"configurable": {"thread_id": run_id}}, trace_path)
     initial = AgentState(run_id=run_id, user_query=user_query, task_plan=task_plan)
-    final = graph.invoke(initial)
-    return AgentState.model_validate(final), trace_path
+    run.result = graph.invoke(initial, run.config)
+    return run
+
+
+MAX_ANSWERS = 5
+"""Answers `run_case` gives before giving up; the gate itself re-asks at most MAX_RETRIES."""
+
+
+def run_case(
+    *,
+    approver: Approver | None = None,
+    **kwargs: Any,
+) -> tuple[AgentState, Path]:
+    """Run the graph to the end. Returns the final state and the path of its trace.jsonl.
+
+    At the approval gate `approver` answers for the person; without one the run stops there,
+    with nothing sent. Other arguments are `start_run`'s.
+    """
+    run = start_run(**kwargs)
+    for _ in range(MAX_ANSWERS):
+        if not run.pending or approver is None:
+            break
+        run.resume(approver(run.pending[0]))
+    return run.state, run.trace_path

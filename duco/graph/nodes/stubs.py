@@ -133,13 +133,6 @@ def critique_letter(state: AgentState) -> Update:
     return {"letters": letters, **checked(state, "draft_letter", [])}
 
 
-def approval_gate(state: AgentState) -> Update:
-    letters = [
-        letter.model_copy(update={"status": LetterStatus.APPROVED}) for letter in state.letters
-    ]
-    return {"letters": letters, "trace": [_stub_note("auto-approved; no interrupt yet")]}
-
-
 def submit_preauth(state: AgentState) -> Update:
     letters = [
         letter.model_copy(

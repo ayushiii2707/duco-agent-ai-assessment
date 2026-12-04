@@ -2,7 +2,7 @@
 
 import pytest
 
-from duco.graph.build import run_case
+from duco.graph.build import approve_all, run_case
 from duco.graph.nodes import read, stubs
 from duco.graph.trace import read_trace, verify_chain
 from duco.insurers import load_plan_schedules, load_providers
@@ -28,7 +28,8 @@ FULL_PATH = [
     "needs_preauth",
     "draft_letter",
     "critique_letter",
-    "approval_gate",
+    "approval_gate",  # pauses for a person
+    "approval_gate",  # runs again on resume
     "submit_preauth",
     "render_outputs",
     "final_answer",
@@ -41,7 +42,12 @@ def _path(trace_path):
 
 @pytest.fixture(scope="module")
 def full_run(tmp_path_factory):
-    return run_case(run_id="test-full", runs_dir=tmp_path_factory.mktemp("runs"), png=False)
+    return run_case(
+        run_id="test-full",
+        runs_dir=tmp_path_factory.mktemp("runs"),
+        png=False,
+        approver=approve_all,
+    )
 
 
 def test_full_case_visits_every_stage(full_run):
