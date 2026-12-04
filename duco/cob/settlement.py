@@ -11,8 +11,12 @@ The first payer pays its independent payable; the second pays min(balance, its
 independent payable). Each policy credits only its own accumulators, for the amounts it
 applied: the full deductible it applied and the sum insured it actually paid out, even as
 a second payer. Claims settle in processing-date order, which is the deductible rollover.
+
+The US comparator (`Rules`, labelled as such) changes only a second payer that is a
+non-duplication plan: it pays its own benefit less what the first paid, never below zero.
 """
 
+from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 
@@ -24,6 +28,7 @@ from duco.schemas import (
     Adjudication,
     CareSetting,
     ClaimCase,
+    Framework,
     OpdBenefit,
     Ordering,
     PolicySchedule,
@@ -33,6 +38,22 @@ from duco.schemas import (
 )
 
 POSITIONS = [Position.FIRST, Position.SECOND]
+
+
+@dataclass(frozen=True)
+class Rules:
+    """Which settlement rules apply. IRDAI binds; the NAIC comparator is labelled US-only."""
+
+    framework: Framework = Framework.IRDAI
+    non_duplication: frozenset[str] = frozenset()
+    """US comparator only: policies that coordinate as non-duplication secondaries (assumed)."""
+
+    @property
+    def comparator(self) -> bool:
+        return self.framework is Framework.NAIC_COMPARATOR
+
+
+IRDAI = Rules()
 
 
 def _opd_benefit(case: ClaimCase, schedule: PolicySchedule, cpts: set[str]) -> OpdBenefit | None:
@@ -56,8 +77,14 @@ def settle_policy(
     accumulators: Accumulators,
     position: Position,
     balance_paise: int,
+    *,
+    non_duplication_after_paise: int | None = None,
 ) -> tuple[SettlementStep, Accumulators]:
-    """Settle one claim under one policy; returns the step and the updated accumulators."""
+    """Settle one claim under one policy; returns the step and the updated accumulators.
+
+    `non_duplication_after_paise` (US comparator only) is what the first payer paid: this
+    policy then pays its own benefit less that amount, never below zero.
+    """
     if schedule.membership_for(case.patient_id) is None:
         raise ValueError(f"{case.patient_id} is not a member of {schedule.policy_id}")
     if not schedule.floater:
@@ -162,6 +189,13 @@ def settle_policy(
     payable = before_cap - cap_applied
 
     paid = min(balance_paise, payable)
+    if non_duplication_after_paise is not None:
+        paid = max(0, min(balance_paise, payable - non_duplication_after_paise))
+        reasons.append(
+            f"US comparator: as a non-duplication secondary, pays its own benefit "
+            f"{format_inr(payable)} less the {format_inr(non_duplication_after_paise)} the first "
+            f"plan paid = {format_inr(paid)} (assumed plan design)"
+        )
     filed = balance_paise > 0
     cashless = filed and position == Position.FIRST and ord_ops.cashless_possible(case, schedule)
 
@@ -219,6 +253,7 @@ def adjudicate(
     schedules: dict[str, PolicySchedule],
     ordering: Ordering,
     accumulators: dict[str, Accumulators],
+    rules: Rules = IRDAI,
 ) -> Adjudication:
     """Settle one claim under one ordering, starting from `accumulators`."""
     sequence = ordering.sequence
@@ -232,8 +267,18 @@ def adjudicate(
     steps = []
     balance = case.total_paise
     for position, policy_id in zip(POSITIONS, sequence, strict=False):
+        non_dup = (
+            steps[0].paid_paise
+            if rules.comparator and steps and policy_id in rules.non_duplication
+            else None
+        )
         step, after[policy_id] = settle_policy(
-            case, schedules[policy_id], after[policy_id], position, balance
+            case,
+            schedules[policy_id],
+            after[policy_id],
+            position,
+            balance,
+            non_duplication_after_paise=non_dup,
         )
         steps.append(step)
         balance -= step.paid_paise
@@ -258,6 +303,7 @@ def run_strategy(
     schedules: dict[str, PolicySchedule],
     sequences: dict[str, list[str]],
     accumulators: dict[str, Accumulators] | None = None,
+    rules: Rules = IRDAI,
 ) -> StrategyResult:
     """Settle every claim in processing-date order, carrying accumulators forward.
 
@@ -278,9 +324,12 @@ def run_strategy(
         ordering = Ordering(
             claim_id=case.claim_id,
             sequence=sequence,
-            label=ord_ops.label(case, schedules, sequence) if sequence[0] in schedules else "",
+            framework=rules.framework,
+            label=ord_ops.label(case, schedules, sequence, rules.framework)
+            if sequence[0] in schedules
+            else "",
         )
-        adjudication = adjudicate(case, schedules, ordering, current)
+        adjudication = adjudicate(case, schedules, ordering, current, rules)
         current = dict(adjudication.accumulators_after)
         orderings.append(ordering)
         adjudications.append(adjudication)

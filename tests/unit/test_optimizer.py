@@ -2,10 +2,12 @@
 
 import pytest
 
+from duco.cob.accumulators import start_of_year
 from duco.cob.optimizer import optimize
-from duco.cob.orderings import irdai_orderings
+from duco.cob.orderings import irdai_orderings, naic_first
+from duco.cob.settlement import Rules, adjudicate
 from duco.compliance import regulations
-from duco.schemas import Framework
+from duco.schemas import Framework, Ordering
 from tests.golden import expected as gx
 
 A, B = gx.PLAN_A, gx.PLAN_B
@@ -84,3 +86,40 @@ def test_one_policy_only_still_optimizes(cases, schedules):
     ranked, recommendation = optimize(cases, {A: schedules[A]})
     assert len(ranked) == 1 and ranked[0].rank == 1
     assert recommendation.strategy_id == ranked[0].strategy_id
+
+
+COMPARATOR = Rules(Framework.NAIC_COMPARATOR, frozenset({"PLAN-B"}))
+
+
+def test_a_non_duplication_secondary_pays_its_benefit_less_what_the_first_paid(cases, schedules):
+    surgery = next(c for c in cases if c.claim_id == "CLM-SURG-AARAV")
+    # Settled alone from a fresh year: no physio rollover, so PLAN-A's full ₹10,000
+    # deductible applies and it pays (4,50,000 - 10,000) x 90% = ₹3,96,000.
+    start = start_of_year(schedules)
+    ordering = Ordering(claim_id=surgery.claim_id, sequence=["PLAN-A", "PLAN-B"])
+    naic = adjudicate(surgery, schedules, ordering, start, COMPARATOR)
+    # PLAN-B's own benefit ₹1,88,000 is below what PLAN-A paid, so it pays nothing.
+    assert [s.paid_paise for s in naic.steps] == [39600000, 0]
+    assert "non-duplication" in " ".join(naic.steps[1].reasons)
+    # The same order under IRDAI: PLAN-B pays min(balance ₹54,000, ₹1,88,000).
+    irdai = adjudicate(surgery, schedules, ordering, start)
+    assert [s.paid_paise for s in irdai.steps] == [39600000, 5400000]
+    # PLAN-A is a standard secondary even under the comparator: min(₹2,62,000, ₹3,96,000).
+    reverse = Ordering(claim_id=surgery.claim_id, sequence=["PLAN-B", "PLAN-A"])
+    steps = adjudicate(surgery, schedules, reverse, start, COMPARATOR).steps
+    assert [s.paid_paise for s in steps] == [18800000, 26200000]
+
+
+def test_naic_puts_the_patients_own_employer_plan_first(cases, schedules):
+    by_id = {c.claim_id: c for c in cases}
+    assert naic_first(by_id["CLM-PT-PRIYA"], schedules) == "PLAN-A"
+    assert naic_first(by_id["CLM-SURG-AARAV"], schedules) == "PLAN-B"
+
+
+def test_the_comparator_ranks_the_naic_order_first_and_irdai_is_unchanged(cases, schedules):
+    ranked, rec = optimize(cases, schedules, rules=COMPARATOR)
+    assert ranked[0].total_oop_paise == 1500000
+    assert sorted(s.total_oop_paise for s in ranked) == [600000, 1500000, 5550000, 6450000]
+    assert rec.headline.startswith("US comparator (not Indian law)")
+    irdai, _ = optimize(cases, schedules)
+    assert {s.total_oop_paise for s in irdai} == {600000}

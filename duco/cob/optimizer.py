@@ -7,14 +7,17 @@ Ranking (cob-india skill), best first:
 4. convention: more claims go to the patient's own policy first.
 Under independent settlement out-of-pocket usually ties; the reasons say so rather than
 inventing a saving.
+
+Under the US comparator the order is not the family's to choose: NAIC §6D(1) fixes it, so
+the strategy in that order ranks first and the others show what order would change.
 """
 
 from itertools import product
 
 from duco.cob.accumulators import start_of_year
 from duco.cob.money import format_inr
-from duco.cob.orderings import irdai_orderings
-from duco.cob.settlement import run_strategy
+from duco.cob.orderings import irdai_orderings, naic_first
+from duco.cob.settlement import IRDAI, Rules, run_strategy
 from duco.compliance.regulations import cite
 from duco.schemas import (
     Accumulators,
@@ -67,8 +70,48 @@ def _rank_reasons(
     return reasons
 
 
+def _in_naic_order(strategy: StrategyResult, cases: dict[str, ClaimCase], schedules) -> int:
+    return sum(
+        naic_first(cases[o.claim_id], schedules) == o.sequence[0] for o in strategy.orderings
+    )
+
+
+def _comparator(
+    top: StrategyResult, ranked: list[StrategyResult], rules: Rules
+) -> tuple[str, list[str], list[str]]:
+    """Headline, reasons and assumptions for the US comparator; never Indian law."""
+    firsts = ", ".join(f"{o.sequence[0]} first for {o.claim_id}" for o in top.orderings)
+    headline = (
+        f"US comparator (not Indian law): NAIC order is {firsts}. The family would pay "
+        f"{format_inr(top.total_oop_paise)}."
+    )
+    oops = sorted({s.total_oop_paise for s in ranked})
+    reasons = [cite("NAIC-6D1")]
+    if len(oops) > 1:
+        reasons.append(
+            f"Here the order changes out-of-pocket: from {format_inr(oops[0])} to "
+            f"{format_inr(oops[-1])} across the orders simulated, because a non-duplication "
+            "secondary pays only its own benefit less what the first plan paid."
+        )
+    reasons.append(
+        "Under IRDAI the policyholder chooses the order and each insurer settles the balance "
+        f"under its own terms: {cite('HI-18a')}."
+    )
+    assumptions = [
+        "US comparator only: shown to contrast with the Indian rules, never used to settle.",
+        "Non-duplication secondary (assumed plan design, not a NAIC rule): "
+        + ", ".join(sorted(rules.non_duplication))
+        + "; the other plan pays as a standard secondary.",
+        "The birthday rule is for dependent children only and is never applied to spouses.",
+    ]
+    return headline, reasons, assumptions
+
+
 def _recommendation(
-    top: StrategyResult, ranked: list[StrategyResult], schedules: dict[str, PolicySchedule]
+    top: StrategyResult,
+    ranked: list[StrategyResult],
+    schedules: dict[str, PolicySchedule],
+    rules: Rules = IRDAI,
 ) -> Recommendation:
     firsts = ", ".join(f"{o.sequence[0]} first for {o.claim_id}" for o in top.orderings)
     headline = (
@@ -76,7 +119,9 @@ def _recommendation(
         f"with {format_inr(top.upfront_cash_paise)} paid upfront."
     )
     reasons = []
-    if len(ranked) == 1:
+    if rules.comparator:
+        headline, reasons, comparator_assumptions = _comparator(top, ranked, rules)
+    elif len(ranked) == 1:
         reasons.append("Only one payer order is possible, so there is nothing to choose between.")
     elif len({s.total_oop_paise for s in ranked}) == 1:
         reasons.append(
@@ -128,6 +173,8 @@ def _recommendation(
         "in date-of-service order.",
     ]
     assumptions += sorted({s.assumption_note for s in schedules.values() if s.assumed})
+    if rules.comparator:
+        assumptions = comparator_assumptions + assumptions
     return Recommendation(
         strategy_id=top.strategy_id,
         headline=headline,
@@ -141,21 +188,24 @@ def optimize(
     cases: list[ClaimCase],
     schedules: dict[str, PolicySchedule],
     accumulators: dict[str, Accumulators] | None = None,
+    rules: Rules = IRDAI,
 ) -> tuple[list[StrategyResult], Recommendation]:
     """Simulate every legal ordering combination and rank them; rank 1 is recommended."""
     start = accumulators or start_of_year(schedules)
-    per_claim = [irdai_orderings(case, schedules) for case in cases]
+    per_claim = [irdai_orderings(case, schedules, rules.framework) for case in cases]
     if any(not options for options in per_claim):
         raise ValueError("a claim has no policy that covers the patient")
 
     by_claim = {case.claim_id: case for case in cases}
     simulated = [
-        run_strategy(cases, schedules, {o.claim_id: o.sequence for o in combo}, start)
+        run_strategy(cases, schedules, {o.claim_id: o.sequence for o in combo}, start, rules)
         for combo in product(*per_claim)
     ]
 
     def key(strategy: StrategyResult):
+        naic = -_in_naic_order(strategy, by_claim, schedules) if rules.comparator else 0
         return (
+            naic,
             strategy.total_oop_paise,
             strategy.upfront_cash_paise,
             -sum(strategy.remaining_si_paise.values()),
@@ -174,4 +224,4 @@ def optimize(
                 }
             )
         )
-    return ranked, _recommendation(ranked[0], ranked, schedules)
+    return ranked, _recommendation(ranked[0], ranked, schedules, rules)
