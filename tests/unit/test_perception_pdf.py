@@ -1,5 +1,7 @@
 """MRI extraction against the real mock PDF, with fake model readings."""
 
+import re
+
 import pytest
 
 from duco import llm
@@ -38,6 +40,12 @@ def _f(name, value, quote):
 
 FIELDS = [
     _f("patient_name", "Aarav Sen", "Patient: Aarav Sen"),
+    _f("age_sex", "35 / M", "Age / Sex: 35 / M"),
+    _f(
+        "referring_doctor",
+        "Dr. Rohan Mehta, MS (Ortho)",
+        "Referred by: Dr. Rohan Mehta, MS (Ortho)",
+    ),
     _f("scan_date", "12/11/2026", "Date of scan: 12/11/2026"),
     _f("study", "MRI RIGHT KNEE (non-contrast), 3.0 T", "MRI RIGHT KNEE (non-contrast), 3.0 T"),
     _f("laterality", "right", "MRI RIGHT KNEE"),
@@ -73,6 +81,7 @@ class Fakes:
 # Identification lines as the cited reading quotes them: whole PDF lines, not field quotes.
 ID_LINES = (
     "Aarav Sen Age / Sex: 35 / M",
+    "Referred by: Dr. Rohan Mehta, MS (Ortho)",
     "12/11/2026 Reported: 12/11/2026",
     "MRI RIGHT KNEE (non-contrast), 3.0 T",
     "Twisting injury to the right knee while playing football on 08/11/2026.",
@@ -161,4 +170,19 @@ def test_context_lines_are_not_reported_as_missed_findings():
 def test_the_cited_reading_is_asked_for_the_identification_lines():
     _, fakes = _read()
     prompt = fakes.calls["cited"]["content"][1]["text"]
-    assert "patient's name" in prompt and "clinical history" in prompt
+    assert all(line in prompt for line in pdf.CONTEXT_LINES.values())
+
+
+def test_every_field_the_structured_reading_reads_can_be_corroborated():
+    # Found live: the referring doctor's line was never asked for, so it stayed at 0.6.
+    names = re.search(
+        r"fields: use these names when the report states them: ([^.]+)\.", pdf.MRI_SYSTEM
+    )
+    read = {n.strip() for n in names.group(1).replace("\n", " ").split(",")}
+    assert read - {"laterality"} == set(pdf.CONTEXT_FIELDS)
+
+
+def test_an_unquoted_referring_doctor_line_is_not_corroborated():
+    result, _ = _read(cited=tuple(c for c in CITED if not c.startswith("Referred by")))
+    assert result.extraction.fields["referring_doctor"].confidence == pytest.approx(0.6)
+    assert result.extraction.confidence == pytest.approx(0.6)
