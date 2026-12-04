@@ -1,8 +1,7 @@
-"""Stub nodes that return fixture data so the graph runs end to end before the real nodes exist.
+"""Stub nodes still standing in for real ones, plus the shared check and routing helpers.
 
 Each stub has the signature and output of the real node it stands in for; replace them one
-at a time. The verify nodes already run their cheapest deterministic check, so the retry
-routing is exercised from day one.
+at a time. Reading and coding are real now (`read.py`, `code.py`).
 """
 
 import json
@@ -21,18 +20,14 @@ from duco.schemas import (
     ChecklistResult,
     ClaimCase,
     Coverage,
-    DocumentExtraction,
     Intent,
     LetterSection,
     LetterStatus,
     NetworkStatus,
     Ordering,
-    Person,
     PreAuthLetter,
     Recommendation,
-    SourceDocument,
     StrategyResult,
-    TaskPlan,
     TraceEventType,
     ValidationIssue,
 )
@@ -48,69 +43,6 @@ def _fixture(name: str) -> dict[str, Any]:
 
 def _stub_note(source: str) -> Any:
     return note(TraceEventType.DECISION, f"stub: {source}", stub=True)
-
-
-def intake_router(state: AgentState) -> Update:
-    plan = state.task_plan or TaskPlan(
-        intents=list(Intent),
-        people=["Priya Sen", "Aarav Sen"],
-        claims_mentioned=["Priya's physiotherapy", "Aarav's knee surgery"],
-        briefing_languages=["en", "hi"],
-        rationale="stub: default plan covering every output in the brief",
-    )
-    people = [Person.model_validate(p) for p in _fixture("extracted_cases.json")["people"]]
-    return {
-        "task_plan": plan,
-        "people": people,
-        "trace": [
-            _stub_note("task plan"),
-            note(TraceEventType.DECISION, "intents", intents=plan.intents),
-        ],
-    }
-
-
-def extract(state: AgentState) -> Update:
-    data = _fixture("extracted_cases.json")
-    readings = _fixture("readings.json")["extractions"]
-    return {
-        "documents": [SourceDocument.model_validate(d) for d in data["documents"]],
-        "cases": [ClaimCase.model_validate(c) for c in data["cases"]],
-        "extractions": {e["doc_id"]: DocumentExtraction.model_validate(e) for e in readings},
-        "trace": [_stub_note("extracted_cases.json and readings.json")],
-    }
-
-
-def verify_extraction(state: AgentState) -> Update:
-    issues = [
-        ValidationIssue(
-            node="verify_extraction",
-            check="line_items_sum_to_total",
-            message=f"{case.claim_id}: line items {case.line_items_total_paise} paise "
-            f"!= stated total {case.total_paise} paise",
-            hint="re-read the line item amounts and the stated total",
-        )
-        for case in state.cases
-        if case.line_items_total_paise != case.total_paise
-    ]
-    return checked(state, "extract", issues)
-
-
-def clinical_code(state: AgentState) -> Update:
-    return {"trace": [_stub_note("codes already on the fixture line items")]}
-
-
-def verify_codes(state: AgentState) -> Update:
-    issues = [
-        ValidationIssue(
-            node="verify_codes",
-            check="every_line_item_coded",
-            message=f"{case.claim_id}/{item.line_id} has no CPT or ICD-10-CM code",
-        )
-        for case in state.cases
-        for item in case.line_items
-        if not (item.cpt and item.icd10cm)
-    ]
-    return checked(state, "clinical_code", issues)
 
 
 def fetch_coverage(state: AgentState) -> Update:

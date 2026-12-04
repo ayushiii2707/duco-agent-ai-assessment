@@ -2,6 +2,7 @@
 
 import secrets
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -11,10 +12,12 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from duco import llm
+from duco.clinical.coder import Chooser, llm_chooser
 from duco.config import get_settings
-from duco.graph.nodes import deliver, settle
+from duco.graph.nodes import code, deliver, read, settle
 from duco.graph.nodes import stubs as n
 from duco.graph.trace import TraceWriter
+from duco.insurers import load_providers
 from duco.insurers.client import InsurerClient
 from duco.outputs.letters.review import Structured
 from duco.schemas import AgentState, TaskPlan, TraceEventType
@@ -23,11 +26,7 @@ NodeFn = Callable[[AgentState], dict[str, Any]]
 RouterFn = Callable[[AgentState], tuple[str, str]]
 
 NODES: dict[str, NodeFn] = {
-    "intake_router": n.intake_router,
-    "extract": n.extract,
-    "verify_extraction": n.verify_extraction,
-    "clinical_code": n.clinical_code,
-    "verify_codes": n.verify_codes,
+    "verify_codes": code.verify_codes,
     "plan_orderings": settle.plan_orderings,
     "adjudicate": settle.adjudicate,
     "validate_math": settle.validate_math,
@@ -37,6 +36,18 @@ NODES: dict[str, NodeFn] = {
     "handle_query": n.handle_query,
     "final_answer": n.final_answer,
 }
+
+
+@dataclass(frozen=True)
+class Services:
+    """The LLM-backed readers and coder. Tests replay recorded live replies instead."""
+
+    readers: read.Readers = field(default_factory=read.Readers)
+    chooser: Chooser = llm_chooser
+
+
+def default_services() -> Services:
+    return Services()
 
 
 def _traced_node(name: str, fn: NodeFn, tracer: TraceWriter) -> NodeFn:
@@ -72,12 +83,25 @@ def build_graph(
     out_dir: Path,
     png: bool = True,
     reviewer: Structured | None = llm.structured,
+    services: Services | None = None,
+    inputs_dir: Path | None = None,
 ) -> CompiledStateGraph:
-    """Nodes that need a service (insurer API, LLM reviewer, output folder) get it here,
-    so the state stays plain data."""
+    """Nodes that need a service (readers, coder, insurer API, LLM reviewer, output folder)
+    get it here, so the state stays plain data."""
+    services = services or default_services()
     graph = StateGraph(AgentState)
     nodes: dict[str, NodeFn] = {
         **NODES,
+        "intake_router": partial(
+            read.intake_router,
+            readers=services.readers,
+            inputs_dir=inputs_dir or get_settings().inputs_dir,
+        ),
+        "extract": partial(read.extract, readers=services.readers),
+        "verify_extraction": partial(
+            read.verify_extraction, schedules=insurer.schedules, providers=load_providers()
+        ),
+        "clinical_code": partial(code.clinical_code, chooser=services.chooser),
         "fetch_coverage": partial(settle.fetch_coverage, insurer=insurer),
         "draft_letter": deliver.draft_letter,
         "critique_letter": partial(deliver.critique_letter, reviewer=reviewer),
@@ -154,6 +178,8 @@ def run_case(
     scenario: str = "main",
     insurer: InsurerClient | None = None,
     png: bool = True,
+    services: Services | None = None,
+    inputs_dir: Path | None = None,
 ) -> tuple[AgentState, Path]:
     """Run the graph once. Returns the final state and the path of its trace.jsonl.
 
@@ -169,6 +195,8 @@ def run_case(
         insurer=insurer,
         out_dir=run_dir / "outputs",
         png=png,
+        services=services,
+        inputs_dir=inputs_dir,
     )
     initial = AgentState(run_id=run_id, user_query=user_query, task_plan=task_plan)
     final = graph.invoke(initial)
