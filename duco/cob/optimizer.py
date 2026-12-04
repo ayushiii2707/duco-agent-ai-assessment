@@ -15,6 +15,7 @@ from duco.cob.accumulators import start_of_year
 from duco.cob.money import format_inr
 from duco.cob.orderings import irdai_orderings
 from duco.cob.settlement import run_strategy
+from duco.compliance.regulations import cite
 from duco.schemas import (
     Accumulators,
     ClaimCase,
@@ -78,9 +79,8 @@ def _recommendation(
     if len({s.total_oop_paise for s in ranked}) == 1:
         reasons.append(
             f"Total out-of-pocket is {format_inr(top.total_oop_paise)} under every ordering, "
-            "because each insurer settles independently under its own terms "
-            "(IRDAI Master Circular 29.05.2024, Ch. I ¶18(a): the balance is settled as per "
-            "the other policy's conditions)."
+            "because each insurer settles independently under its own terms. On the choice of "
+            f"primary insurer and the balance: {cite('HI-18a')}."
         )
     for adj in top.adjudications:
         first = adj.steps[0]
