@@ -228,6 +228,18 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 25. Drafted, checked and delivered everything from inside the agent
+**What:**
+- After settling the case, the agent now drafts both pre-auth letters, runs the 14-point checklist on them and writes the files into the run's own folder: the breakdown page, the cost-flow chart, the "you pay" bar, the letters and the spoken briefing.
+- It only makes what was asked for. A question about cost alone gets the charts and no letters, and the briefing is spoken only in the languages requested.
+- The letters are built from templates, so drafting them again gives the same letter. A failed checklist item therefore goes to a person instead of round the loop.
+- When the AI second opinion on a letter can't run (offline, with no saved reply), the letter is still delivered, and the missing review is flagged for a person rather than blocking the run.
+- Until the real document readers are connected, stand-in readers return the same checked MRI and estimate readings the letter tests use, and a test checks every quote against the MRI report.
+
+**Why:** Each output is useful only if it comes out of the same run, from the same numbers, with any gaps clearly flagged. One folder per run keeps the trace, the letters, the charts and the audio together.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -246,3 +258,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
 - **How do you know a spoken briefing is easy to follow and right?** Amounts are spelled out before grading, so the grade measures what is heard. English must score grade 6–8, Hindi must match the English amounts exactly, and a recording is reused only if its fingerprint matches the script.
 - **Why not retry every failed check?** Only when trying again can change the answer. A brief insurer outage can clear, so it is retried. The settlement engine gives the same answer every time, so a failed maths check goes straight to a person.
+- **What happens when the AI part is unavailable?** The deterministic work still finishes. The letters, charts and audio are delivered, and the missing AI check is flagged for a person in the trace instead of being skipped silently.
