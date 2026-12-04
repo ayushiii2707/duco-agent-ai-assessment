@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from duco import llm, schemas
 from duco.clinical.coder import Chooser, llm_chooser
 from duco.config import get_settings
-from duco.graph.nodes import code, deliver, read, settle, submit
+from duco.graph.nodes import code, deliver, read, review, settle, submit
 from duco.graph.nodes import stubs as n
 from duco.graph.trace import TraceWriter
 from duco.insurers import load_providers
@@ -38,7 +38,7 @@ NODES: dict[str, NodeFn] = {
     "plan_orderings": settle.plan_orderings,
     "adjudicate": settle.adjudicate,
     "validate_math": settle.validate_math,
-    "human_review": n.human_review,
+    "human_review": review.human_review,
     "approval_gate": submit.approval_gate,
     "final_answer": n.final_answer,
 }
@@ -200,7 +200,16 @@ def build_graph(
             "human_review": "human_review",
         },
     )
-    graph.add_edge("human_review", "final_answer")
+    branch(
+        "human_review",
+        review.route_after_review,
+        {
+            "stop": "final_answer",
+            "ask_again": "human_review",
+            "recheck": "verify_extraction",
+            **{step: step for step in review.RESUMABLE},
+        },
+    )
     graph.add_edge("render_outputs", "final_answer")
     graph.add_edge("final_answer", END)
     return graph.compile(checkpointer=checkpointer)
@@ -228,6 +237,11 @@ def new_run_id() -> str:
 def approve_all(request: dict[str, Any]) -> dict[str, Any]:
     """Approves whatever the gate asks: for tests and `duco run --approve`, never a default."""
     return {"approved": True, "approver": "auto-approve (--approve)"}
+
+
+def hand_over(request: dict[str, Any]) -> dict[str, Any]:
+    """Answers human review with "a person takes it from here": the run ends, nothing is sent."""
+    return {"action": "stop", "reviewer": "auto (hand over)"}
 
 
 @dataclass
@@ -298,16 +312,22 @@ MAX_ANSWERS = 5
 def run_case(
     *,
     approver: Approver | None = None,
+    reviewer_answer: Approver | None = None,
     **kwargs: Any,
 ) -> tuple[AgentState, Path]:
     """Run the graph to the end. Returns the final state and the path of its trace.jsonl.
 
-    At the approval gate `approver` answers for the person; without one the run stops there,
-    with nothing sent. Other arguments are `start_run`'s.
+    At the approval gate `approver` answers for the person, and at human review
+    `reviewer_answer` does; without one the run stays paused there, with nothing sent.
+    Other arguments are `start_run`'s.
     """
     run = start_run(**kwargs)
     for _ in range(MAX_ANSWERS):
-        if not run.pending or approver is None:
+        if not run.pending:
             break
-        run.resume(approver(run.pending[0]))
+        ask = run.pending[0]
+        answer = reviewer_answer if ask.get("kind") == "human_review" else approver
+        if answer is None:
+            break
+        run.resume(answer(ask))
     return run.state, run.trace_path

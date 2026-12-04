@@ -3,7 +3,7 @@
 import pytest
 
 from duco import scenarios
-from duco.graph.build import approve_all, run_case
+from duco.graph.build import approve_all, hand_over, run_case
 from duco.graph.trace import read_trace, verify_chain
 from duco.schemas import TraceEventType
 
@@ -18,6 +18,7 @@ def runs(tmp_path_factory):
             run_id=name,
             png=False,
             approver=approve_all,
+            reviewer_answer=hand_over,
             **scenarios.run_kwargs(variant),
         )
         out[name] = (state, read_trace(trace_path), trace_path)

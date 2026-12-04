@@ -94,6 +94,7 @@ def plan_submissions(state: AgentState) -> list[InsurerSubmission]:
 def approval_request(state: AgentState, plan: list[InsurerSubmission]) -> dict[str, Any]:
     """What the person sees at the gate: what will be sent, to whom, and what is still open."""
     return {
+        "kind": "approval",
         "question": "Send these claims and pre-authorizations to the insurers, in this order?",
         "submissions": [
             {

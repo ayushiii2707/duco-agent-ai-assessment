@@ -97,18 +97,6 @@ def validate_math(state: AgentState) -> Update:
     return checked(state, "adjudicate", issues)
 
 
-def human_review(state: AgentState) -> Update:
-    return {
-        "trace": [
-            note(
-                TraceEventType.INTERRUPT,
-                "stub: retries exhausted; a human would review here",
-                issues=[i.message for i in state.validation_errors],
-            )
-        ]
-    }
-
-
 def draft_letter(state: AgentState) -> Update:
     letters = [
         PreAuthLetter(
@@ -147,6 +135,7 @@ def checked(state: AgentState, producer: str, issues: list[ValidationIssue]) -> 
     attempt = state.retries.get(producer, 0) + 1
     return {
         "validation_errors": issues,
+        "failed_step": producer,
         "retries": {producer: attempt},
         "trace": [
             note(
