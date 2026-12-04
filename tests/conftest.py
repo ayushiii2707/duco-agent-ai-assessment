@@ -1,9 +1,12 @@
 import json
 import os
+import tempfile
 from pathlib import Path
 
 # Tests never reach the network: every LLM call must be served from a cache or a fake.
 os.environ["DUCO_OFFLINE"] = "1"
+# An empty cache of their own, so replies saved by a developer's live runs can't change results.
+os.environ["DUCO_LLM_CACHE_DIR"] = tempfile.mkdtemp(prefix="duco-test-llm-cache-")
 
 import pytest
 
