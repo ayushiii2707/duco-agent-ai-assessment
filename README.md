@@ -199,12 +199,12 @@ Each file in `scenarios/` changes the inputs, the insurers' behaviour or the que
 
 | Variant | What it changes | What happens |
 |---|---|---|
-| `main` | Nothing: both policies, the four inputs as read, Insurer2 queries the first pre-auth | Full path: letters, approval, a query loop, outputs. Family pays ₹6,000, ₹79,500 upfront. 98 trace events. |
+| `main` | Nothing: both policies, the four inputs as read, Insurer2 queries the first pre-auth | Full path: letters, approval, a query loop, outputs. Family pays ₹6,000, ₹79,500 upfront. |
 | `single_policy` | Plan B has lapsed (eligibility says not in force) | One payer order per claim and no second payer. Physiotherapy: Plan A ₹9,000, you pay ₹21,000. Surgery: Plan A ₹4,00,500, you pay ₹49,500. Family pays ₹70,500. No Plan B letter, no query loop. |
 | `insurer_503` | Plan A's first eligibility call returns 503 | `fetch_coverage` retries ("attempt 1: unavailable; retrying in 0.5s") and recovers. Same numbers as `main`. |
 | `blurred_invoice` | The invoice total reads ₹3,000 instead of ₹30,000 | Line items (₹30,000) no longer match the stated total. Two re-reads cannot fix it, so the run pauses at `human_review`. Correcting the total and continuing gives the `main` numbers. |
 | `room_upgrade` | Aarav picks the single room, ₹4,500 a day, above Plan B's ₹3,000 cap | Same route as `main`, different money: Plan B deducts ₹1,50,000 proportionately. Its ₹2,50,000 ACL sub-limit still binds, so the family total stays ₹6,000. |
-| `oop_only` | The question only asks how much the family pays | `needs_preauth` routes straight to outputs: no letters, no approval, no filing, no audio. 56 trace events. |
+| `oop_only` | The question only asks how much the family pays | `needs_preauth` routes straight to outputs: no letters, no approval, no filing, no audio. |
 | `naic_comparator` | Labelled US comparator mode: Plan B is an assumed non-duplication secondary, and the NAIC §6D(1) order goes first | Ordering now changes out-of-pocket. Family out-of-pocket in the NAIC order is ₹15,000, ranging from ₹6,000 to ₹64,500 across orders. Under IRDAI it is ₹6,000 under every order. |
 
 ## How the agent works
@@ -234,6 +234,7 @@ IRDAI rules bind. India has no order-of-benefit hierarchy: the policyholder choo
 | PPI-B-docs | [IRDAI Master Circular on Protection of Policyholders' Interests](https://irdai.gov.in/document-detail?documentId=5625747), IRDAI/PP&GR/CIR/MISC/117/9/2024, 05.09.2024, Sec. 1 Part B, "At the time of claim" | No claim "rejected or closed for want of documents or for delayed intimation" |
 | PPI-B-15days | Same circular, same part (paraphrase) | Claims that are not cashless are settled within 15 days of submission |
 | PR-2024-9-1-d | [IRDAI (Insurance Products) Regulations, 2024](https://irdai.gov.in/document-detail?documentId=4590475), Gazette No. 206, 22.03.2024, Reg 9(1)(d) (paraphrase) | The 2016 Health Insurance Regulations were repealed from 1 April 2024 |
+| NAIC-6D1 | [NAIC Coordination of Benefits Model Regulation MO-120](https://content.naic.org/sites/default/files/model-law-120.pdf), §6D(1) (paraphrase; **US comparator only, not Indian law**) | Used only by the `naic_comparator` variant: the plan covering the person other than as a dependent pays first |
 
 **What is never cited as current law:** the IRDAI (Health Insurance) Regulations, 2016 (repealed by the 2024 Regulations above) and the 2020 Master Circular on Standardization of Health Insurance Products (repealed on 29.05.2024 by the 2024 Master Circular on Health Insurance Business). The old "multiple policies" wording in that 2020 circular survives here only as an assumed policy term.
 
@@ -261,14 +262,14 @@ Also assumed: each policy covers amounts the other disallowed, settled independe
 ## Testing
 
 ```sh
-uv run pytest      # 541 passed, 1 skipped (the letter PDF test, skipped when DUCO_LETTER_PDF=0)
+uv run pytest      # one test, the letter PDF, is skipped when DUCO_LETTER_PDF=0
 ```
 
 | Kind | Where | What it proves |
 |---|---|---|
-| Golden | `tests/golden/` (32 tests) | The hand-computed PLAN §4 numbers, checked against the COB engine: payers, out-of-pocket, upfront cash, remaining SI |
+| Golden | `tests/golden/` | The hand-computed PLAN §4 numbers, checked against the COB engine: payers, out-of-pocket, upfront cash, remaining SI |
 | Invariants | `tests/unit/test_invariants.py` | Every engine result holds the money invariants, and each kind of violation is caught |
-| Contract and node | `tests/unit/` (43 files) | Each graph node and module in isolation, against fixtures in `tests/fixtures/`: engine, optimizer, insurer API and fault injection, perception, clinical coding, letters, audio, trace chain, durable runs, CLI |
+| Contract and node | `tests/unit/` | Each graph node and module in isolation, against fixtures in `tests/fixtures/`: engine, optimizer, insurer API and fault injection, perception, clinical coding, letters, audio, trace chain, durable runs, CLI |
 | Scenario path | `tests/scenarios/` | Every variant runs the real graph and takes its own route; the room upgrade deducts proportionately |
 | Offline replay | `duco run --replay` and the tests | The recorded live replies are replayed through the real checks. Tests never touch the network and read only the response cache. |
 
