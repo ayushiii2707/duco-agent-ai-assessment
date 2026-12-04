@@ -1,0 +1,15 @@
+{
+  "_note": "Mock facility registry (fictional). Bills name a provider; the agent looks it up here to get the id the insurers' network lists use.",
+  "providers": [
+    {
+      "provider_id": "PRV-PHYSIO-001",
+      "name": "Bandstand Physiotherapy Centre",
+      "city": "Mumbai"
+    },
+    {
+      "provider_id": "PRV-HOSP-001",
+      "name": "Seaview Orthopaedic & Sports Injury Hospital",
+      "city": "Mumbai"
+    }
+  ]
+}
