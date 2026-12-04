@@ -262,12 +262,14 @@ def start_run(
     insurer: InsurerClient | None = None,
     png: bool = True,
     services: Services | None = None,
+    reviewer: Structured | None = llm.structured,
     inputs_dir: Path | None = None,
 ) -> Run:
     """Run the graph until it finishes or pauses for a person; see `Run.resume`.
 
     The insurers are the in-process mock API under `scenario` unless a client is given.
     Output files go to runs/<id>/outputs; `png=False` skips the slow chart images.
+    `reviewer=None` skips the LLM clinical review of letters; the Part C checklist still runs.
     """
     run_id = run_id or new_run_id()
     run_dir = (runs_dir or get_settings().runs_dir) / run_id
@@ -278,6 +280,7 @@ def start_run(
         insurer=insurer,
         out_dir=run_dir / "outputs",
         png=png,
+        reviewer=reviewer,
         services=services,
         inputs_dir=inputs_dir,
         checkpointer=new_checkpointer(),

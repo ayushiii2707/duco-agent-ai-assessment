@@ -1,4 +1,5 @@
 from duco.__main__ import main
+from duco.graph.build import Services
 
 
 def test_cli_prints_the_plan_summary(tmp_path, capsys):
@@ -42,3 +43,20 @@ def test_cli_runs_an_insurer_scenario(tmp_path, capsys):
     assert main(args) == 0
     trace = (tmp_path / "outage" / "trace.jsonl").read_text()
     assert "human_review" in trace and "giving up" in trace
+
+
+def test_cli_replay_runs_a_fresh_clone_with_no_key_or_cache(tmp_path, capsys, monkeypatch):
+    # Undo the test-wide replay: these are the live readers a fresh clone would have.
+    monkeypatch.setattr("duco.graph.build.default_services", Services)
+    base = ["run", "--runs-dir", str(tmp_path), "--no-png", "--approve"]
+
+    assert main([*base, "--run-id", "live"]) == 0
+    assert "reader unavailable" in capsys.readouterr().out
+
+    assert main([*base, "--run-id", "replay", "--replay"]) == 0
+    out = capsys.readouterr().out
+    assert "Needs human review" not in out
+    assert "Family out-of-pocket: ₹6,000" in out and "₹79,500 paid upfront" in out
+    trace = (tmp_path / "replay" / "trace.jsonl").read_text()
+    assert "replayed the recorded reading of surgeon_estimate" in trace
+    assert "clinical review" not in trace.lower()
