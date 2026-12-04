@@ -16,8 +16,8 @@ from langgraph.types import interrupt
 from pydantic import ValidationError
 
 from duco.cob.money import format_inr
+from duco.graph.nodes.routing import MAX_RETRIES, checked
 from duco.graph.nodes.settle import calls_since
-from duco.graph.nodes.stubs import MAX_RETRIES, checked
 from duco.graph.trace import note
 from duco.insurers.client import (
     ClaimDecision,

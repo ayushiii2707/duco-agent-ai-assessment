@@ -11,7 +11,7 @@ from typing import Any
 from duco import llm
 from duco.clinical.coder import Chooser, code_case
 from duco.clinical.validate import check_case
-from duco.graph.nodes.stubs import checked
+from duco.graph.nodes.routing import checked
 from duco.graph.trace import note
 from duco.schemas import (
     AgentState,

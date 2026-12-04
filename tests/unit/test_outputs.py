@@ -2,7 +2,6 @@
 
 import pytest
 
-from duco.graph.nodes import stubs
 from duco.outputs import palette
 from duco.outputs.breakdown import render_breakdown_html
 from duco.outputs.render import render_outputs
@@ -15,7 +14,7 @@ from duco.outputs.sankey import (
     you_pay_rows,
 )
 from duco.schemas import AgentState, Person
-from tests.conftest import load_fixture
+from tests.conftest import fresh_coverage, load_fixture
 
 RECOMMENDED = "pt-A-first__surgery-A-first"
 SURGERY_B_FIRST = "pt-A-first__surgery-B-first"
@@ -25,7 +24,7 @@ SURGERY_B_FIRST = "pt-A-first__surgery-B-first"
 def state(cases, strategies, recommendation) -> AgentState:
     people = [Person.model_validate(p) for p in load_fixture("extracted_cases.json")["people"]]
     base = AgentState(run_id="t", people=people, cases=cases)
-    coverage = stubs.fetch_coverage(base)["coverage"]
+    coverage = fresh_coverage(base.cases)
     return base.model_copy(
         update={
             "coverage": coverage,

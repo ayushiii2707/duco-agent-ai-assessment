@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from duco.graph.build import approve_all, hand_over, new_checkpointer, run_case, start_run
 from duco.graph.nodes import submit
-from duco.graph.nodes.stubs import MAX_RETRIES
+from duco.graph.nodes.routing import MAX_RETRIES
 from duco.graph.trace import read_trace, verify_chain
 from duco.insurers.client import InsurerClient
 from duco.insurers.faults import Operation

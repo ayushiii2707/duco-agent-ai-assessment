@@ -11,7 +11,7 @@ from duco.cob.money import format_inr
 from duco.cob.optimizer import optimize
 from duco.cob.orderings import irdai_orderings, naic_first
 from duco.cob.settlement import IRDAI, Rules
-from duco.graph.nodes.stubs import checked
+from duco.graph.nodes.routing import checked
 from duco.graph.trace import note
 from duco.insurers.client import InsurerClient, InsurerError
 from duco.schemas import AgentState, TraceEventType, ValidationIssue

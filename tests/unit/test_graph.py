@@ -3,7 +3,7 @@
 import pytest
 
 from duco.graph.build import approve_all, run_case
-from duco.graph.nodes import read, stubs
+from duco.graph.nodes import read, routing
 from duco.graph.trace import read_trace, verify_chain
 from duco.insurers import load_plan_schedules, load_providers
 from duco.schemas import (
@@ -103,12 +103,12 @@ def _failing(retries):
     ],
 )
 def test_failed_check_retries_then_escalates(retries, expected):
-    choice, reason = stubs.route_after_check("extract")(_failing(retries))
+    choice, reason = routing.route_after_check("extract")(_failing(retries))
     assert choice == expected and reason
 
 
 def test_passing_check_moves_on():
-    assert stubs.route_after_check("extract")(AgentState(run_id="r"))[0] == "pass"
+    assert routing.route_after_check("extract")(AgentState(run_id="r"))[0] == "pass"
 
 
 def test_verify_node_counts_attempts_and_traces_the_retry(full_run):

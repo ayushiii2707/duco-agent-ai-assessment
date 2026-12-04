@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 # Tests never reach the network: every LLM call must be served from a cache or a fake.
@@ -12,7 +13,14 @@ os.environ["DUCO_LLM_CACHE_DIR"] = tempfile.mkdtemp(prefix="duco-test-llm-cache-
 import pytest
 
 from duco.insurers import load_plan_schedules
-from duco.schemas import ClaimCase, Recommendation, StrategyResult
+from duco.schemas import (
+    Accumulators,
+    ClaimCase,
+    Coverage,
+    NetworkStatus,
+    Recommendation,
+    StrategyResult,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -57,3 +65,24 @@ def strategies() -> list[StrategyResult]:
 @pytest.fixture(scope="session")
 def recommendation() -> Recommendation:
     return Recommendation.model_validate(load_fixture("strategies.json")["recommendation"])
+
+
+def fresh_coverage(cases: list[ClaimCase]) -> dict[str, Coverage]:
+    """Coverage from the plan JSONs at the start of the policy year, without the insurer API."""
+    providers = {case.provider.provider_id for case in cases}
+    return {
+        policy_id: Coverage(
+            policy_id=policy_id,
+            schedule=schedule,
+            accumulators=Accumulators(policy_id=policy_id),
+            eligible_person_ids=[m.person_id for m in schedule.members],
+            network_status={
+                p: NetworkStatus.IN_NETWORK
+                if p in schedule.network_provider_ids
+                else NetworkStatus.OUT_OF_NETWORK
+                for p in providers
+            },
+            fetched_at=datetime.now(UTC),
+        )
+        for policy_id, schedule in load_plan_schedules().items()
+    }

@@ -4,7 +4,7 @@ import pytest
 
 from duco.graph.build import approve_all, run_case, start_run
 from duco.graph.nodes import submit
-from duco.graph.nodes.stubs import MAX_RETRIES
+from duco.graph.nodes.routing import MAX_RETRIES
 from duco.graph.trace import read_trace
 from duco.insurers.client import InsurerClient, InsurerTimeout
 from duco.insurers.faults import Operation

@@ -16,7 +16,7 @@ from typing import Any
 from duco import llm
 from duco.config import REPO_ROOT
 from duco.graph.nodes.review import keep_confirmed
-from duco.graph.nodes.stubs import checked
+from duco.graph.nodes.routing import checked
 from duco.graph.trace import note
 from duco.perception.assemble import assemble
 from duco.perception.pdf import ReadResult as MriResult

@@ -3,7 +3,7 @@
 import pytest
 
 from duco.graph.build import hand_over, run_case
-from duco.graph.nodes import settle, stubs
+from duco.graph.nodes import routing, settle
 from duco.graph.trace import read_trace
 from duco.schemas import AgentState, Person, TraceEventType, ValidationIssue
 from tests.conftest import load_fixture
@@ -124,7 +124,7 @@ def test_broken_math_is_not_retried(main_run):
     assert update["validation_errors"]
     assert all(not i.retryable for i in update["validation_errors"])
     after = state.model_copy(update={"validation_errors": update["validation_errors"]})
-    assert stubs.route_after_check("adjudicate")(after)[0] == "human_review"
+    assert routing.route_after_check("adjudicate")(after)[0] == "human_review"
 
 
 def test_a_patient_no_policy_covers_is_escalated(main_run):
@@ -143,5 +143,5 @@ def test_router_escalates_an_issue_a_retry_cannot_fix():
         run_id="r",
         validation_errors=[ValidationIssue(node="n", check="c", message="m", retryable=False)],
     )
-    choice, reason = stubs.route_after_check("extract")(state)
+    choice, reason = routing.route_after_check("extract")(state)
     assert choice == "human_review" and "cannot fix" in reason
