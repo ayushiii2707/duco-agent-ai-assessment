@@ -23,8 +23,14 @@ def full_run(tmp_path_factory):
 
 
 def test_every_requested_output_is_written(full_run):
-    state, _ = full_run
-    kinds = sorted((o.kind, o.language) for o in state.outputs)
+    state, trace_path = full_run
+    pdfs = [o for o in state.outputs if o.kind == "letter_pdf"]
+    if pdfs:  # WeasyPrint's system libraries are installed (as on CI)
+        assert [x.pdf_path for x in state.letters] == [o.path for o in pdfs]
+    else:
+        skipped = [e.reason for e in read_trace(trace_path) if "pdf skipped" in (e.reason or "")]
+        assert len(skipped) == 2
+    kinds = sorted((o.kind, o.language) for o in state.outputs if o.kind != "letter_pdf")
     assert kinds == [
         ("audio", "en"),
         ("audio", "hi"),
