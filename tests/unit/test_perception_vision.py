@@ -124,7 +124,7 @@ def est_hunter(column="Twin sharing", planned="15/12/26 (Tue)", words=None):
     )
 
 
-def est_mapper(marked="Twin sharing", twin_acl="3,50,000"):
+def est_mapper(marked="Twin sharing", twin_acl="3,50,000", letterhead=True):
     cells = []
     for column, (rate, acl, menisc, total) in COLUMNS.items():
         if column == "Twin sharing":
@@ -135,7 +135,11 @@ def est_mapper(marked="Twin sharing", twin_acl="3,50,000"):
     return DocumentReading(
         fields=[
             _f("patient name", "Aarav Sen"),
-            _f("hospital", "Seaview Orthopaedic & Sports Injury Hospital"),
+            *(
+                [_f("letterhead", "SEAVIEW ORTHOPAEDIC & SPORTS INJURY HOSPITAL")]
+                if letterhead
+                else []
+            ),
             _f("date of admission", "15/12/26 (Tue)"),
             _f("note", "Twin opted - Rs. Four Lakh Fifty Thousand only"),
             *([_f("marked_column", marked)] if marked else []),
@@ -249,6 +253,20 @@ def test_lines_must_sum_to_the_total(tmp_path):
 
 
 # -- surgeon estimate ------------------------------------------------------------
+
+
+def test_the_mapper_is_asked_for_unlabelled_text():
+    # Found live: the hospital's name, the hand-written notes and the session log have no
+    # label, so a transcription of "labelled values" skipped them and they went unchecked.
+    for block in ("letterhead", "handwritten note", "list under a heading"):
+        assert block in vision.MAPPER_SYSTEM
+
+
+def test_a_hospital_name_only_the_hunter_saw_goes_to_review(tmp_path):
+    result, _ = _read(EST, est_hunter(), est_mapper(letterhead=False), tmp_path)
+    assert "passes_disagree" in _checks(result, Severity.WARNING)
+    assert result.extraction.fields["provider_name"].confidence == pytest.approx(0.6)
+    assert not result.extraction.passes_agree
 
 
 def test_estimate_reads_the_marked_twin_column(tmp_path):
