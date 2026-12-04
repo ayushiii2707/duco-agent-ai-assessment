@@ -4,7 +4,11 @@ from itertools import pairwise
 
 import pytest
 
+from duco.config import REPO_ROOT
+from duco.perception.pdf import pdf_pages
+from duco.perception.reconcile import find_page
 from tests.golden import expected as gx
+from tests.unit.letter_state import mri_extraction
 
 
 def _adjudication(strategy, claim_id):
@@ -98,3 +102,10 @@ def test_recommendation_is_the_top_ranked_strategy(strategies, recommendation):
     top = min(strategies, key=lambda s: s.rank)
     assert recommendation.strategy_id == top.strategy_id
     assert {o.claim_id: o.sequence[0] for o in top.orderings} == gx.RECOMMENDED
+
+
+def test_mri_readings_quote_the_real_report():
+    pages = pdf_pages(REPO_ROOT / "inputs" / "mri_report.pdf")
+    reading = mri_extraction()
+    for item in [*reading.fields.values(), *reading.findings]:
+        assert find_page(item.evidence_quote, pages) == item.page, item.evidence_quote
