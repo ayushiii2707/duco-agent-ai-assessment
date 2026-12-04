@@ -32,6 +32,7 @@ After every meaningful step, append a numbered entry to [WORKFLOW.md](WORKFLOW.m
 - `uv run python -m duco run --replay --approve`: the same, offline from a fresh clone: reads and codes with the recorded live replies (no API key, no cache)
 - `uv run python -m duco run --variant <name> --approve`: a scenario variant from `scenarios/` (e.g. `blurred_invoice`, `single_policy`), offline
 - `uv run python -m duco resume <run_id> [--approve | --answer '<json>']`: answer a paused run (approval or human review) from any process; checkpoints live in `runs/<id>/checkpoints.sqlite`, options in `runs/<id>/run.json`
+- `uv run streamlit run app/streamlit_app.py`: the web app: run a case, answer the approval and review pauses, read the results (replay mode works offline)
 - `uv run pytest`: all tests (`tests/golden` holds the PLAN §4 numbers, checked against the COB engine)
 - `uv run ruff check && uv run ruff format --check`: lint and format, as CI runs them
 - LLM calls: copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Replies are cached in `.llm_cache/`; `DUCO_OFFLINE=1` replays the cache only (tests always do)
