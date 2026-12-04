@@ -381,6 +381,20 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 36. Built the Streamlit app
+**What:**
+- `app/streamlit_app.py` is a front end for the agent: pick the documents (bundled or uploaded), a scenario variant, replay or live mode and an optional request, then run.
+- The agent runs in a background thread while the page shows its trace as a live timeline, with badges for decisions, retries, pauses, resumes and errors.
+- At the approval gate the page shows what would be sent to whom and asks for approve or decline. At human review it shows the issues, each value in doubt with the text it was read from and the line items, and takes corrections (the stated total in rupees, converted to whole paise only as an input) or a hand-over. The run then resumes, and may pause again.
+- The result view shows the family's total, the cash paid upfront and each plan's sum insured left, then the recommendation with its reasons, trade-offs and labelled assumptions, and tabs for the breakdown, cost flow, "you pay" bar, letters, audio and the trace with its hash-chain check. A US comparator headline gets a banner saying it is not Indian law.
+- Tested headlessly with Streamlit's `AppTest` in replay mode: the main case reaches the approval pause, approval shows ₹6,000 total and ₹79,500 upfront, and the blurred invoice shows the review form. Tests run on the page's own thread through an environment flag.
+
+**Why:** Output and usability are graded, and the pauses are the part of the design a person must be able to act on. Every amount on the page is an engine value from the run's state, and charts reuse the existing figure builders, so the page cannot disagree with the letters or the trace.
+
+**Limit:** replay mode shows the recorded reading of the bundled case, so uploaded files only mean something in live mode.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -409,3 +423,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **What happens after the agent hands a case to a person?** The run pauses with the values in doubt and the text each was read from. The person can stop, or correct a value and continue: the correction is traced, kept over later re-reads, and the real checks run again from the step that failed.
 - **What if nobody answers until tomorrow?** The run is saved to disk at every step. `duco resume` picks it up in a new process with the same options, and the trace continues the same hash chain.
 - **When would the order of insurers change what the family pays?** When the second plan only tops up to its own benefit (non-duplication), as some US plans do. The comparator shows ₹6,000 to ₹64,500 depending on order; under IRDAI each insurer settles independently, so it is ₹6,000 either way.
+- **How does a person use the agent without a terminal?** A Streamlit page runs it in a background thread, shows the trace live, and asks at the same two pauses (approval, review) the command line does, then resumes the saved run.
