@@ -1,4 +1,4 @@
-"""The stub graph runs end to end, traces everything, and routes on state."""
+"""The graph runs end to end, traces everything, and routes on state."""
 
 import pytest
 
