@@ -1,9 +1,10 @@
 """The only gateway to LLMs: model choice, structured output and the on-disk response cache.
 
 Every LLM call goes through `structured()`, which returns an instance of a Pydantic schema
-from `duco.schemas`. Responses are cached on disk, keyed by model, prompt, content and
-schema, so re-runs replay them. In offline mode (`DUCO_OFFLINE=1`, always on in tests) a
-cache miss raises instead of calling the API.
+from `duco.schemas`, using OpenAI's Responses API with a strict JSON schema. Responses are
+cached on disk, keyed by model, prompt, content and schema, so re-runs replay them. In
+offline mode (`DUCO_OFFLINE=1`, always on in tests) a cache miss raises instead of calling
+the API.
 """
 
 import base64
@@ -17,15 +18,14 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-import anthropic
+import openai
+from openai.lib._pydantic import to_strict_json_schema
 from pydantic import BaseModel, ValidationError
 
 from duco.config import get_settings
 
-MAX_TOKENS = 16_000
-# On a safety-classifier decline the API retries server-side on the model it recommends for
-# that refusal category. A model without fallbacks runs alone, so this is always safe to send.
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
+MAX_OUTPUT_TOKENS = 16_000
+"""Includes a reasoning model's hidden reasoning tokens."""
 _IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 
 
@@ -57,35 +57,34 @@ def _b64(path: Path) -> str:
 
 
 def text_block(text: str) -> dict[str, Any]:
-    return {"type": "text", "text": text}
+    return {"type": "input_text", "text": text}
 
 
 def image_block(path: Path) -> dict[str, Any]:
     media_type = mimetypes.guess_type(path.name)[0]
     if media_type not in _IMAGE_TYPES:
         raise ValueError(f"unsupported image type for {path.name}: {media_type}")
+    # "high" keeps small print legible: the bills' amounts and hand marks matter.
     return {
-        "type": "image",
-        "source": {"type": "base64", "media_type": media_type, "data": _b64(path)},
+        "type": "input_image",
+        "image_url": f"data:{media_type};base64,{_b64(path)}",
+        "detail": "high",
     }
 
 
-def pdf_block(path: Path, *, title: str | None = None, citations: bool = False) -> dict[str, Any]:
-    block: dict[str, Any] = {
-        "type": "document",
-        "source": {"type": "base64", "media_type": "application/pdf", "data": _b64(path)},
+def pdf_block(path: Path, *, title: str | None = None) -> dict[str, Any]:
+    return {
+        "type": "input_file",
+        "filename": f"{title}.pdf" if title else path.name,
+        "file_data": f"data:application/pdf;base64,{_b64(path)}",
     }
-    if title:
-        block["title"] = title
-    if citations:
-        block["citations"] = {"enabled": True}
-    return block
 
 
 def cache_key(
     *, model: str, system: str, content: list[dict[str, Any]], schema: type[BaseModel]
 ) -> str:
     payload = {
+        "provider": "openai",
         "model": model,
         "system": system,
         "content": content,
@@ -96,10 +95,10 @@ def cache_key(
 
 
 @cache
-def _client() -> anthropic.Anthropic:
-    key = get_settings().anthropic_api_key
-    # Without a key in settings the SDK resolves credentials itself (env, `ant auth` profile).
-    return anthropic.Anthropic(api_key=key.get_secret_value()) if key else anthropic.Anthropic()
+def _client() -> openai.OpenAI:
+    key = get_settings().openai_api_key
+    # Without a key in settings the SDK reads OPENAI_API_KEY from the environment itself.
+    return openai.OpenAI(api_key=key.get_secret_value()) if key else openai.OpenAI()
 
 
 def _write_atomic(path: Path, data: dict[str, Any]) -> None:
@@ -111,17 +110,25 @@ def _write_atomic(path: Path, data: dict[str, Any]) -> None:
 
 
 class CitedPassage(BaseModel):
-    """One citation from a citations-enabled reply: the claim and the document text behind it."""
+    """One passage the model quoted from a document: the claim and the exact text behind it."""
 
     claim: str
     cited_text: str
-    document_index: int
-    page: int | None = None
-    """First cited page, 1-based, for PDF documents."""
+    """Claimed to be verbatim. Callers must find it in the document's own text before use."""
+    page: int | None
+    """The model's page guess; callers take the page from where the text is found."""
 
 
 class Citations(BaseModel):
     passages: list[CitedPassage]
+
+
+def _refusal(response: Any) -> str | None:
+    for item in getattr(response, "output", None) or []:
+        for part in getattr(item, "content", None) or []:
+            if getattr(part, "type", None) == "refusal":
+                return part.refusal
+    return None
 
 
 def _call[T: BaseModel](
@@ -130,10 +137,12 @@ def _call[T: BaseModel](
     system: str,
     content: list[dict[str, Any]],
     model: str | None,
-    request: Callable[[str], Any],
-    parse: Callable[[Any], T | None],
+    accept: Callable[[T], str | None] = lambda _: None,
 ) -> T:
-    """Cache lookup, offline guard, the API request, stop-reason checks and the cache write."""
+    """Cache lookup, offline guard, the API request, status checks and the cache write.
+
+    `accept` returns why a schema-valid reply is still unusable; such a reply is not cached.
+    """
     settings = get_settings()
     model = model or settings.model
     key = cache_key(model=model, system=system, content=content, schema=schema)
@@ -143,30 +152,53 @@ def _call[T: BaseModel](
     if settings.offline:
         raise LLMCacheMiss(f"{schema.__name__}: no cached response {key[:12]} (offline mode)")
 
+    request: dict[str, Any] = {
+        "model": model,
+        "instructions": system,
+        "input": [{"role": "user", "content": content}],
+        "max_output_tokens": MAX_OUTPUT_TOKENS,
+        "store": False,
+        "text": {
+            "format": {
+                "type": "json_schema",
+                "name": schema.__name__,
+                "schema": to_strict_json_schema(schema),
+                "strict": True,
+            }
+        },
+    }
+    if settings.reasoning_effort:
+        request["reasoning"] = {"effort": settings.reasoning_effort}
     try:
-        response = request(model)
-    except anthropic.APIError as exc:
+        response = _client().responses.create(**request)
+    except openai.APIError as exc:
         status = getattr(exc, "status_code", None)
         raise LLMUnavailable(f"{schema.__name__}: API call failed ({exc})", status) from exc
-    # Stop reasons first: a truncated or refused reply is partial JSON, not a schema mismatch.
-    if response.stop_reason == "refusal":
-        details = response.stop_details
-        raise LLMRefusal(getattr(details, "category", None), getattr(details, "explanation", None))
-    if response.stop_reason == "max_tokens":
-        raise LLMError(f"{schema.__name__}: reply truncated at {MAX_TOKENS} tokens")
+
+    # Status first: a truncated or filtered reply is partial JSON, not a schema mismatch.
+    if response.status == "incomplete":
+        reason = getattr(response.incomplete_details, "reason", None)
+        if reason == "content_filter":
+            raise LLMRefusal("content_filter", None)
+        raise LLMError(f"{schema.__name__}: reply incomplete ({reason or 'unknown reason'})")
+    refusal = _refusal(response)
+    if refusal is not None:
+        raise LLMRefusal("refusal", refusal)
     try:
-        result = parse(response)
+        result = schema.model_validate_json(response.output_text)
     except ValidationError as exc:
         raise LLMError(f"{schema.__name__}: reply did not match the schema") from exc
-    if result is None:
-        raise LLMError(f"{schema.__name__}: reply did not match the schema")
+    problem = accept(result)
+    if problem:
+        raise LLMError(f"{schema.__name__}: {problem}")
 
     _write_atomic(
         path,
         {
+            "provider": "openai",
             "model": response.model,
             "schema": schema.__name__,
-            "request_id": response._request_id,
+            "request_id": getattr(response, "_request_id", None),
             "usage": {
                 "input_tokens": response.usage.input_tokens,
                 "output_tokens": response.usage.output_tokens,
@@ -175,17 +207,6 @@ def _call[T: BaseModel](
         },
     )
     return result
-
-
-def _messages(system: str, content: list[dict[str, Any]], model: str) -> dict[str, Any]:
-    return {
-        "model": model,
-        "max_tokens": MAX_TOKENS,
-        "system": system,
-        "messages": [{"role": "user", "content": content}],
-        "betas": [FALLBACK_BETA],
-        "fallbacks": "default",
-    }
 
 
 def structured[T: BaseModel](
@@ -197,63 +218,28 @@ def structured[T: BaseModel](
 ) -> T:
     """Ask the model for output matching `schema`, served from the disk cache when possible.
 
-    `content` holds Anthropic content blocks (see `text_block`, `image_block`, `pdf_block`).
-    Every failure is an `LLMError`: `LLMCacheMiss` offline, `LLMRefusal` on a decline,
-    `LLMUnavailable` when the API call fails, plain `LLMError` on a truncated or non-matching
-    reply. Nothing is cached unless the reply validated against `schema`.
-
-    Uses `create()` rather than `parse()`: `parse()` validates before returning, so a reply
-    cut off at max_tokens would surface as a bare pydantic error instead of a stop reason.
+    `content` holds Responses API input parts (see `text_block`, `image_block`, `pdf_block`).
+    Every failure is an `LLMError`: `LLMCacheMiss` offline, `LLMRefusal` on a refusal or
+    content filter, `LLMUnavailable` when the API call fails, plain `LLMError` on a truncated
+    or non-matching reply. Nothing is cached unless the reply validated against `schema`.
     """
-    if any(block.get("citations", {}).get("enabled") for block in content):
-        raise ValueError("citations can't be combined with structured output; use cited()")
-    output_format = {"type": "json_schema", "schema": anthropic.transform_schema(schema)}
-
-    def parse(response: Any) -> T:
-        text = "".join(block.text for block in response.content if block.type == "text")
-        return schema.model_validate_json(text)
-
-    return _call(
-        schema,
-        system=system,
-        content=content,
-        model=model,
-        request=lambda m: _client().beta.messages.create(
-            **_messages(system, content, m), output_config={"format": output_format}
-        ),
-        parse=parse,
-    )
+    return _call(schema, system=system, content=content, model=model)
 
 
 def cited(
     *, system: str, content: list[dict[str, Any]], model: str | None = None
 ) -> list[CitedPassage]:
-    """Ask a question about citation-enabled documents and return every cited passage.
+    """Ask for verbatim quotes from the documents in `content`, as an independent reading.
 
-    Citations and structured output can't share a request, so this is a separate call. The
-    passages are an independent second reading that callers compare with `structured()`.
-    Raises like `structured()`; a reply with no citations is an `LLMError`.
+    OpenAI has no document-citation feature, so the model copies each passage itself. Nothing
+    here proves a quote is real: callers keep only passages found in the document's own text.
+    A reply with no passages is an `LLMError`; otherwise this raises like `structured()`.
     """
-
-    def parse(response: Any) -> Citations | None:
-        passages = [
-            CitedPassage(
-                claim=block.text.strip(),
-                cited_text=citation.cited_text,
-                document_index=citation.document_index,
-                page=getattr(citation, "start_page_number", None),
-            )
-            for block in response.content
-            if block.type == "text" and block.citations
-            for citation in block.citations
-        ]
-        return Citations(passages=passages) if passages else None
-
-    return _call(
+    reply = _call(
         Citations,
         system=system,
         content=content,
         model=model,
-        request=lambda m: _client().beta.messages.create(**_messages(system, content, m)),
-        parse=parse,
-    ).passages
+        accept=lambda r: None if r.passages else "the reply quoted nothing",
+    )
+    return reply.passages

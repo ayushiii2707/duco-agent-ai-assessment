@@ -58,10 +58,7 @@ FINDINGS = [
 class Fakes:
     def __init__(self, reading, cited_texts):
         self.reading = reading
-        self.passages = [
-            llm.CitedPassage(claim=t, cited_text=t, document_index=0, page=None)
-            for t in cited_texts
-        ]
+        self.passages = [llm.CitedPassage(claim=t, cited_text=t, page=None) for t in cited_texts]
         self.calls = {}
 
     def structured(self, **kwargs):
@@ -104,13 +101,21 @@ def test_agreeing_readings_are_fully_verified():
     ]
 
 
-def test_calls_send_the_pdf_and_only_the_cited_reading_enables_citations():
+def test_both_readings_are_sent_the_same_pdf():
     _, fakes = _read()
     assert fakes.calls["structured"]["schema"] is DocumentReading
     structured_doc = fakes.calls["structured"]["content"][0]
     cited_doc = fakes.calls["cited"]["content"][0]
-    assert structured_doc["source"]["media_type"] == "application/pdf"
-    assert "citations" not in structured_doc and cited_doc["citations"] == {"enabled": True}
+    assert structured_doc["type"] == "input_file" and structured_doc["filename"] == "mri_report.pdf"
+    assert structured_doc == cited_doc
+
+
+def test_a_cited_quote_not_in_the_pdf_is_dropped_and_flagged():
+    result, _ = _read(cited=(*CITED, "Grade III ACL rupture with instability."))
+    assert ("cited_quote", Severity.WARNING) in _checks(result)
+    assert result.extraction.passes_agree and result.extraction.confidence == 1.0
+    (cited_call,) = [e for e in result.trace if e.detail.get("not_in_report") is not None]
+    assert cited_call.detail["not_in_report"] == ["Grade III ACL rupture with instability."]
 
 
 def test_an_invented_quote_is_an_error_with_zero_confidence():

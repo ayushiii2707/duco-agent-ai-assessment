@@ -1,9 +1,10 @@
 """MRI report extraction: a structured reading, an independent cited reading, quote checks.
 
 1. `structured()` reads the report into a `DocumentReading` (fields + findings, each quoted).
-2. `cited()` separately quotes every abnormal finding and impression item, with citations.
-3. Code checks each quote against the PDF's own text (pypdf) and takes its page from there,
-   then compares the two readings. Agreement, not the model, sets confidence.
+2. `cited()` separately quotes every abnormal finding and impression item, verbatim.
+3. Code checks each quote of both readings against the PDF's own text (pypdf) and takes its
+   page from there; a quote that is not in the report is dropped. Then the two readings are
+   compared. Agreement, not the model, sets confidence.
 """
 
 from collections.abc import Callable
@@ -38,11 +39,15 @@ findings: one entry per abnormal finding and one per numbered impression item. n
 structure or "impression N"; value is what the report says about it.
 Leave line_items empty and total_text null.
 """
-CITE_SYSTEM = "You quote radiology reports precisely. Cite the report for every statement."
+CITE_SYSTEM = (
+    "You quote radiology reports precisely. Every cited_text is copied verbatim from the "
+    "report as one contiguous span, exactly as printed: no paraphrase, ellipsis or edit."
+)
 CITE_PROMPT = (
     "Quote the lines that give the patient's name, the date of scan, the study and the "
     "clinical history, then every abnormal finding and every numbered impression item in this "
-    "report, one per sentence, citing the report for each. Do not summarise or add anything."
+    "report, one passage each. For each give the claim in your words, the cited_text copied "
+    "verbatim and its page. Do not summarise or add anything."
 )
 REQUIRED_FIELDS = ("patient_name", "scan_date", "study", "laterality")
 CONTEXT_FIELDS = ("patient_name", "scan_date", "study", "injury_date", "injury_mechanism")
@@ -80,12 +85,11 @@ def read_mri(
     )
     passages = cited(
         system=CITE_SYSTEM,
-        content=[
-            llm.pdf_block(path, title=doc.doc_id, citations=True),
-            llm.text_block(CITE_PROMPT),
-        ],
+        content=[llm.pdf_block(path, title=doc.doc_id), llm.text_block(CITE_PROMPT)],
     )
-    cited_texts = [p.cited_text for p in passages]
+    # The model copies these itself, so only text found in the report counts as a reading.
+    cited_texts = [p.cited_text for p in passages if find_page(p.cited_text, pages) is not None]
+    invented = [p.cited_text for p in passages if find_page(p.cited_text, pages) is None]
     trace = [
         note(
             TraceEventType.TOOL_CALL,
@@ -93,10 +97,22 @@ def read_mri(
             fields=[f.name for f in reading.fields],
             findings=len(reading.findings),
         ),
-        note(TraceEventType.TOOL_CALL, "cited reading of the MRI report", passages=len(passages)),
+        note(
+            TraceEventType.TOOL_CALL,
+            "cited reading of the MRI report",
+            passages=len(passages),
+            not_in_report=invented,
+        ),
     ]
 
-    issues: list[ValidationIssue] = []
+    issues: list[ValidationIssue] = [
+        issue(
+            "cited_quote",
+            f"{doc.doc_id}: the cited reading quoted text that is not in the report: '{text}'",
+            warning=True,
+        )
+        for text in invented
+    ]
     fields: dict[str, Extracted[str]] = {}
     for item in reading.fields:
         page = find_page(item.evidence_quote, pages)
