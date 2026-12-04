@@ -1,0 +1,7 @@
+{
+  "description": "US comparator, not Indian law: NAIC MO-120 §6D(1) puts each person's own employer plan first, and PLAN-B is assumed to coordinate as a non-duplication secondary. The order now changes out-of-pocket: Rs 15,000 in the NAIC order, from Rs 6,000 to Rs 64,500 across all orders, against Rs 6,000 under every order with IRDAI.",
+  "insurer": "main",
+  "framework": "naic_comparator",
+  "non_duplication": ["PLAN-B"],
+  "intents": ["payer_order", "out_of_pocket", "cost_flow_visual"]
+}

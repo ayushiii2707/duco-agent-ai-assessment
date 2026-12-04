@@ -47,6 +47,7 @@ def test_every_variant_is_defined():
         "blurred_invoice",
         "insurer_503",
         "main",
+        "naic_comparator",
         "oop_only",
         "room_upgrade",
         "single_policy",
@@ -54,13 +55,17 @@ def test_every_variant_is_defined():
 
 
 def test_each_variant_changes_the_route_or_the_settlement(runs):
-    # The node path differs for every variant except room_upgrade, whose difference is in
-    # the money: it routes like the main case but settles differently.
+    # The node path differs for every variant except two whose difference is in the money:
+    # room_upgrade routes like the main case and naic_comparator like oop_only, but each
+    # settles differently.
     routes = {name: route(trace) for name, (_, trace, _) in runs.items()}
-    graph_variants = [n for n in routes if n != "room_upgrade"]
+    money_variants = {"room_upgrade": "main", "naic_comparator": "oop_only"}
+    graph_variants = [n for n in routes if n not in money_variants]
     assert len({routes[n] for n in graph_variants}) == len(graph_variants)
-    assert routes["room_upgrade"] == routes["main"]
+    for variant, like in money_variants.items():
+        assert routes[variant] == routes[like]
     assert plan_b_surgery(runs["room_upgrade"][0]) != plan_b_surgery(runs["main"][0])
+    assert {s.total_oop_paise for s in runs["naic_comparator"][0].strategies} != {600000}
 
 
 def plan_b_surgery(state):
@@ -143,3 +148,41 @@ def test_oop_only_skips_letters_and_filing(runs):
     assert not state.letters and not state.submissions
     assert state.strategies[0].total_oop_paise == 600000
     assert "pre-auth letters were not requested" in reasons(trace)
+
+
+def test_naic_comparator_order_changes_out_of_pocket(runs):
+    """Hand-computed (WORKFLOW #35). PLAN-B is a non-duplication secondary: it pays its own
+    benefit less what the first plan paid; PLAN-A pays as a standard secondary.
+
+    PT ₹30,000 (A ₹9,000, B wallet ₹15,000):
+      A then B: 9,000 + max(0, 15,000 - 9,000) = 15,000 paid → Priya pays ₹15,000
+      B then A: 15,000 + min(15,000, 9,000)    = 24,000 paid → Priya pays ₹6,000
+    Surgery ₹4,50,000 (A ₹4,00,500, B ₹1,88,000):
+      A then B: 4,00,500 + max(0, 1,88,000 - 4,00,500) = 4,00,500 → Aarav pays ₹49,500
+      B then A: 1,88,000 + min(2,62,000, 4,00,500)      = 4,50,000 → Aarav pays ₹0
+    """
+    state, trace, _ = runs["naic_comparator"]
+    oop = {s.strategy_id: s.total_oop_paise for s in state.strategies}
+    assert oop == {
+        "CLM-PT-PRIYA:PLAN-A-first__CLM-SURG-AARAV:PLAN-B-first": 1500000,
+        "CLM-PT-PRIYA:PLAN-B-first__CLM-SURG-AARAV:PLAN-B-first": 600000,
+        "CLM-PT-PRIYA:PLAN-A-first__CLM-SURG-AARAV:PLAN-A-first": 6450000,
+        "CLM-PT-PRIYA:PLAN-B-first__CLM-SURG-AARAV:PLAN-A-first": 5550000,
+    }
+    # NAIC §6D(1) fixes the order (each person's own employer plan first), so it ranks first.
+    top = state.strategies[0]
+    assert top.strategy_id == "CLM-PT-PRIYA:PLAN-A-first__CLM-SURG-AARAV:PLAN-B-first"
+    assert all(o.framework == "naic_comparator" for o in top.orderings)
+    assert all("US comparator" in o.label for o in top.orderings)
+    rec = state.recommendation
+    assert rec.headline.startswith("US comparator (not Indian law)")
+    assert "₹6,000 to ₹64,500" in " ".join(rec.reasons)
+    assert any("never applied to spouses" in a for a in rec.assumptions)
+    assert "NAIC §6D(1) puts PLAN-B first" in reasons(trace)
+    assert not state.letters and not state.submissions  # a comparison: nothing is filed
+
+
+def test_the_irdai_goldens_do_not_move_under_the_comparator_variant(runs):
+    state, _, _ = runs["main"]
+    assert {s.total_oop_paise for s in state.strategies} == {600000}
+    assert all(o.framework == "irdai" for s in state.strategies for o in s.orderings)

@@ -9,7 +9,8 @@ from typing import Any
 from duco.cob.invariants import check_strategy
 from duco.cob.money import format_inr
 from duco.cob.optimizer import optimize
-from duco.cob.orderings import irdai_orderings
+from duco.cob.orderings import irdai_orderings, naic_first
+from duco.cob.settlement import IRDAI, Rules
 from duco.graph.nodes.stubs import checked
 from duco.graph.trace import note
 from duco.insurers.client import InsurerClient, InsurerError
@@ -65,29 +66,34 @@ def fetch_coverage(state: AgentState, *, insurer: InsurerClient) -> Update:
     }
 
 
-def plan_orderings(state: AgentState) -> Update:
-    """Every payer order IRDAI allows per claim: any insurer covering the patient may go first."""
+def plan_orderings(state: AgentState, *, rules: Rules = IRDAI) -> Update:
+    """Every payer order IRDAI allows per claim: any insurer covering the patient may go first.
+
+    Under the US comparator the same orders are simulated and NAIC §6D(1)'s is named.
+    """
     schedules = {p: c.schedule for p, c in state.coverage.items()}
     orderings, events = [], []
     for case in state.cases:
-        options = irdai_orderings(case, schedules)
+        options = irdai_orderings(case, schedules, rules.framework)
         orderings += options
-        events.append(
-            note(
-                TraceEventType.DECISION,
-                f"{case.claim_id}: {len(options)} legal payer order(s)",
-                orders=[o.sequence for o in options],
+        detail: dict[str, Any] = {"orders": [o.sequence for o in options]}
+        reason = f"{case.claim_id}: {len(options)} legal payer order(s)"
+        if rules.comparator:
+            detail["naic_first"] = naic_first(case, schedules)
+            reason = (
+                f"{case.claim_id}: US comparator, {len(options)} order(s) simulated; "
+                f"NAIC §6D(1) puts {detail['naic_first'] or 'no single plan'} first"
             )
-        )
+        events.append(note(TraceEventType.DECISION, reason, **detail))
     return {"candidate_orderings": orderings, "trace": events}
 
 
-def adjudicate(state: AgentState) -> Update:
+def adjudicate(state: AgentState, *, rules: Rules = IRDAI) -> Update:
     """Simulate every combination of orders on the engine and rank them."""
     schedules = {p: c.schedule for p, c in state.coverage.items()}
     start = {p: c.accumulators for p, c in state.coverage.items()}
     try:
-        strategies, recommendation = optimize(state.cases, schedules, start)
+        strategies, recommendation = optimize(state.cases, schedules, start, rules)
     except ValueError as exc:
         issue = ValidationIssue(
             node="adjudicate", check="no_covering_policy", message=str(exc), retryable=False
@@ -100,8 +106,10 @@ def adjudicate(state: AgentState) -> Update:
         "trace": [
             note(
                 TraceEventType.TOOL_CALL,
-                f"COB engine ran {len(strategies)} strategies",
+                f"COB engine ran {len(strategies)} strategies under {rules.framework}",
                 strategies=[s.strategy_id for s in strategies],
+                framework=rules.framework,
+                non_duplication=sorted(rules.non_duplication),
             ),
             note(
                 TraceEventType.DECISION,
