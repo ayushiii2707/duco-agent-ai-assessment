@@ -16,9 +16,15 @@ def test_registry_parses_every_entry_with_its_source():
         "PPI-B-docs",
         "PPI-B-15days",
         "PR-2024-9-1-d",
+        "NAIC-6D1",
     }
     for entry in entries.values():
-        assert entry.text and entry.url.startswith("https://irdai.gov.in/")
+        # Only the US comparator entry comes from outside IRDAI, and it says so.
+        if entry.id.startswith("NAIC-"):
+            assert entry.url.startswith("https://content.naic.org/")
+            assert "not Indian law" in entry.topic
+        else:
+            assert entry.text and entry.url.startswith("https://irdai.gov.in/")
         assert entry.kind in {"quote", "paraphrase"}
     assert entries["HI-15b"].text == "immediately but not more than one hour"
 

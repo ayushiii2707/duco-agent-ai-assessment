@@ -79,6 +79,15 @@ docs/PLAN.md §2.1 and §11). An ellipsis (…) marks text left out of a longer 
 
 > The IRDAI (Health Insurance) Regulations, 2016 were repealed with effect from 1 April 2024.
 
+## NAIC-6D1
+- **Topic:** US comparator only, not Indian law: which plan pays first under NAIC order-of-benefit rules
+- **Source:** NAIC Coordination of Benefits Model Regulation, MO-120
+- **Clause:** §6D(1)
+- **URL:** https://content.naic.org/sites/default/files/model-law-120.pdf
+- **Kind:** paraphrase
+
+> Under the US NAIC model, the plan that covers the person other than as a dependent (for example as an employee) pays before the plan that covers them as a dependent.
+
 # Never cite as current law
 
 Each line is a pattern (case-insensitive) that must not appear in an output except inside
