@@ -395,6 +395,15 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 37. Wrote the README
+**What:**
+- Wrote the project README: what the agent does, the graph as a diagram that follows `duco/graph/build.py` edge by edge, how to run it (offline replay, scenario variants, resume, live, Streamlit), where outputs land, the results table, the scenario variants, how the agent works, sources, assumptions, testing, layout, ADRs and limitations.
+- Took every figure from PLAN §4 or from a fresh run of the commands it documents: the main case, each scenario variant, and the pause and resume on the blurred invoice. Every regulation comes from `duco/compliance/regulations.md`.
+
+**Why:** The README is the first thing a reviewer reads, and the last open item in the definition of done. Documenting only commands that were actually run keeps it from drifting away from what the code does.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
