@@ -270,6 +270,23 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 28. Fixed the follow-ups the reviews found
+**What:**
+- **Second readings now quote every line they have to check.** The second MRI reading was never asked for the referring doctor's line, and the second bill reading only copied labelled values. So the hospital name, the hand-written notes and the session log went unchecked, and correct values scored 0.6.
+  - The MRI's list of lines to quote is now tied to the fields the first reading reads, and a test keeps the two in step.
+  - The bill reading now copies unlabelled text too, still without seeing the first reading's answers.
+- **What the live re-runs showed.** Two fresh live runs of each document:
+  - The MRI and the physio invoice were fully verified both times.
+  - The surgeon's estimate was fully verified once. The other time, the check flagged a real misread: the second reading took the hand-written admission date as the 13th. That is a Sunday, while the note says Tuesday, which the 15th is.
+- **The ordering explanation now quotes the recorded IRDAI clause** word for word through the regulations file, as the letters do, instead of its own paraphrase.
+- **Test tooling:** a test library the tests use is now declared, and test runs no longer leave an empty folder behind.
+
+**Why:** A value that is right but unchecked is still unchecked. The second reading only adds trust for what it is actually asked to read.
+
+**Human call:** Fix every follow-up, the second reading of the doctor's line first, and review everything before committing. Keeping the full IRDAI quote rather than writing a shorter paraphrase avoids a new reading of the regulation.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -291,3 +308,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **What happens when the AI part is unavailable?** The deterministic work still finishes. The letters, charts and audio are delivered, and the missing AI check is flagged for a person in the trace instead of being skipped silently.
 - **What happens if you have to change AI provider?** Only the gateway changes. Every reply is checked against the documents and code tables in code, so the checks, the routing and the tests stay the same. The MRI's quotes are verified against the PDF text by code rather than trusted from the API.
 - **How do you know merged work was reviewed?** Every pull request has a review pinned to the commit it checked, saying what was run and what was found. Reviews written after merging say so, and anything they find is logged as a follow-up.
+- **Why did a correct value only score 0.6?** The second reading had never been asked for that line, so nothing independent backed the value up. Every field the first reading reads now has its line asked for by the second, and a test keeps the two lists in step.

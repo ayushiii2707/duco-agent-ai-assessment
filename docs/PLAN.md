@@ -173,10 +173,10 @@ final_answer
 - **Images** (invoice, estimate):
   - Light OpenCV preprocessing: deskew/perspective, resize to ≤2,576 px long edge. No binarization.
   - OpenAI vision via the Responses API with a strict JSON schema built from the Pydantic models (`duco/llm.py`). Each field is `{value, evidence_quote, region, confidence}`. The schemas avoid `minimum`/`maximum`/`oneOf`; bounds are enforced by validators in code.
-  - A second, free-scan pass; a field is auto-accepted only when **both passes agree and line items sum to the total**. LLM self-rated confidence is not calibrated, so agreement plus arithmetic is the real signal.
+  - A second, free-scan pass that transcribes every labelled value plus the unlabelled text (letterhead, hand-written notes, headed lists such as a session log), without seeing the first pass's values; a field is auto-accepted only when **both passes agree and line items sum to the total**. LLM self-rated confidence is not calibrated, so agreement plus arithmetic is the real signal.
   - Tesseract output is an extra offline signal.
 - **MRI PDF:**
-  - A second, independent call asks the model to copy each finding verbatim with its page. OpenAI has no document-citation feature, so code keeps only passages found in the pypdf text; any other quote is dropped and flagged (ADR-0004).
+  - A second, independent call asks the model to copy verbatim, with its page, the line behind every identification field the structured call reads (name, age/sex, referring doctor, scan date, study, history) and each finding. OpenAI has no document-citation feature, so code keeps only passages found in the pypdf text; any other quote is dropped and flagged (ADR-0004).
   - The structured call extracts the findings.
   - Code verifies that every `evidence_quote` appears in the pypdf text.
 - **Transcript:** structured intent extraction (who, which claims, what outputs).
