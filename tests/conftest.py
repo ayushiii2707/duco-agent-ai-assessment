@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -14,6 +15,10 @@ from duco.insurers import load_plan_schedules
 from duco.schemas import ClaimCase, Recommendation, StrategyResult
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def pytest_sessionfinish(session, exitstatus):
+    shutil.rmtree(os.environ["DUCO_LLM_CACHE_DIR"], ignore_errors=True)
 
 
 def load_fixture(name: str) -> dict:
