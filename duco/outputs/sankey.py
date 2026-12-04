@@ -262,7 +262,14 @@ def you_pay_figure(state: AgentState, strategy_id: str | None = None) -> go.Figu
             "zeroline": True,
             "zerolinecolor": palette.GRID,
         },
-        yaxis={"categoryorder": "array", "categoryarray": labels[::-1], "showgrid": False},
+        # The row names sit left of the plot; a fixed margin cut them off.
+        yaxis={
+            "categoryorder": "array",
+            "categoryarray": labels[::-1],
+            "showgrid": False,
+            "automargin": True,
+            "ticksuffix": "  ",
+        },
     )
     return _layout(
         fig,
