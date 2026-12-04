@@ -325,6 +325,18 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Why:** Anyone checking the work, and the scenario runs to come, must be able to reproduce the PLAN §4 answer without an API key or another machine's cache.
 
+### 32. Proved the path depends on the input with scenario variants
+**What:**
+- `scenarios/` holds six variants of the case. Each changes one thing (an input, the insurers' behaviour or the question) and runs the real agent offline on the recorded readings.
+  - **Blurred invoice:** the total reads as ₹3,000, the line items no longer add up, two re-reads fail, and a person takes over before any money is worked out.
+  - **Only one policy in force:** Plan B has lapsed, so the agent leaves it out; the family pays ₹70,500 instead of ₹6,000.
+  - **Insurer 503:** the first eligibility call fails and the client's backoff recovers it.
+  - **Room upgrade:** the single room is above Plan B's room cap, so Plan B deducts ₹1,50,000 proportionately. Its ₹2,50,000 ACL sub-limit still binds, so the total doesn't move.
+  - **Out-of-pocket only:** no letters, no approval, nothing filed.
+- A test checks that every variant takes a different route (nodes entered plus retries), except the room upgrade, whose difference is in the settlement.
+
+**Why:** An agent's path should depend on what it finds. Running the same graph on changed inputs, and showing the routes differ, is the direct evidence.
+
 ---
 
 ## Quick revision: questions to be ready for

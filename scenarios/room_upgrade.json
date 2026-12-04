@@ -1,0 +1,5 @@
+{
+  "description": "Aarav chooses the single room (Rs 4,500/day, printed on the estimate). It is above PLAN-B's Rs 3,000/day cap, so PLAN-B deducts Rs 1,50,000 proportionately; its Rs 2,50,000 ACL sub-limit still binds, so the family's total is unchanged.",
+  "insurer": "main",
+  "edits": {"surgeon_estimate": {"fields": {"room_category": "Single", "room_rent_per_day": "4500/- per day"}}}
+}

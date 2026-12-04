@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from duco import scenarios
 from duco.graph import replay
 from duco.graph.build import MAX_ANSWERS, approve_all, start_run
 from duco.insurers.faults import SCENARIOS
@@ -36,16 +37,25 @@ def main(argv: list[str] | None = None) -> int:
         help="read and code with the recorded live replies: no API key, no network "
         "(the LLM clinical review of letters is skipped; the Part C checklist still runs)",
     )
+    run.add_argument(
+        "--variant",
+        choices=scenarios.names(),
+        help="a scenario variant from scenarios/ (replayed, offline): changed inputs, insurer "
+        "behaviour or query",
+    )
     args = parser.parse_args(argv)
 
-    offline = {"services": replay.services(), "reviewer": None} if args.replay else {}
+    options = {"scenario": args.scenario}
+    if args.replay:
+        options |= {"services": replay.services(), "reviewer": None}
+    if args.variant:
+        options |= scenarios.run_kwargs(scenarios.load(args.variant))
     run = start_run(
         user_query=args.query,
         run_id=args.run_id,
         runs_dir=args.runs_dir,
-        scenario=args.scenario,
         png=not args.no_png,
-        **offline,
+        **options,
     )
     for _ in range(MAX_ANSWERS):
         if not run.pending:

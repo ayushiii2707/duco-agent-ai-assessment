@@ -41,17 +41,20 @@ def render_summary(state: AgentState) -> str:
             header,
         ]
         for adj in adjudications:
-            first, second = adj.steps
+            first = adj.steps[0]
+            # A single policy in force has no second payer.
+            second = format_inr(adj.steps[1].paid_paise) if len(adj.steps) > 1 else "-"
             lines.append(
                 f"  {adj.ordering.label:<46} {format_inr(first.paid_paise):>11} "
-                f"{format_inr(second.paid_paise):>11} {format_inr(adj.member_oop_paise):>9} "
+                f"{second:>11} {format_inr(adj.member_oop_paise):>9} "
                 f"{format_inr(adj.upfront_cash_paise):>11}   {_si_left(state, adj)}"
             )
         lines.append("")
 
     totals = {s.total_oop_paise for s in state.strategies}
     if len(totals) == 1:
-        lines.append(f"Family out-of-pocket: {format_inr(totals.pop())} under every ordering")
+        every = " under every ordering" if len(state.strategies) > 1 else ""
+        lines.append(f"Family out-of-pocket: {format_inr(totals.pop())}{every}")
     rec = state.recommendation
     if rec:
         lines += ["", f"Recommendation: {rec.headline}"]

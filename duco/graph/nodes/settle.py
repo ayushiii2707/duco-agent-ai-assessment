@@ -30,17 +30,38 @@ def fetch_coverage(state: AgentState, *, insurer: InsurerClient) -> Update:
     people = sorted({case.patient_id for case in state.cases})
     providers = sorted({case.provider.provider_id for case in state.cases})
     start = len(insurer.calls)
-    coverage, issues = {}, []
+    coverage, issues, decisions = {}, [], []
     for policy_id in sorted(insurer.schedules):
         try:
-            coverage[policy_id] = insurer.fetch_coverage(policy_id, people, providers)
+            found = insurer.fetch_coverage(policy_id, people, providers)
         except InsurerError as exc:
             issues.append(exc.to_issue("fetch_coverage"))
+            continue
+        if not found.eligible_person_ids:
+            # A policy in force for nobody on these claims cannot pay: leave it out of settlement.
+            decisions.append(
+                note(
+                    TraceEventType.DECISION,
+                    f"{policy_id} is not in force for {', '.join(people)}: left out of settlement",
+                    policy_id=policy_id,
+                )
+            )
+            continue
+        coverage[policy_id] = found
+    if not coverage and not issues:
+        issues.append(
+            ValidationIssue(
+                node="fetch_coverage",
+                check="no_policy_in_force",
+                message="no policy is in force for the people on these claims",
+                retryable=False,
+            )
+        )
     result = checked(state, "fetch_coverage", issues)
     return {
         **result,
         "coverage": coverage,
-        "trace": calls_since(insurer, start) + result.get("trace", []),
+        "trace": calls_since(insurer, start) + decisions + result.get("trace", []),
     }
 
 

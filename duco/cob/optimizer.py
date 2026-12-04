@@ -41,7 +41,7 @@ def _rank_reasons(
 ) -> list[str]:
     oops = {s.total_oop_paise for s in all_strategies}
     upfronts = {s.upfront_cash_paise for s in all_strategies}
-    tie = " (ties with every ordering)" if len(oops) == 1 else ""
+    tie = " (ties with every ordering)" if len(oops) == 1 and len(all_strategies) > 1 else ""
     reasons = [f"Family out-of-pocket {format_inr(strategy.total_oop_paise)}{tie}"]
 
     cashless = [(a, a.steps[0]) for a in strategy.adjudications if a.steps and a.steps[0].cashless]
@@ -76,7 +76,9 @@ def _recommendation(
         f"with {format_inr(top.upfront_cash_paise)} paid upfront."
     )
     reasons = []
-    if len({s.total_oop_paise for s in ranked}) == 1:
+    if len(ranked) == 1:
+        reasons.append("Only one payer order is possible, so there is nothing to choose between.")
+    elif len({s.total_oop_paise for s in ranked}) == 1:
         reasons.append(
             f"Total out-of-pocket is {format_inr(top.total_oop_paise)} under every ordering, "
             "because each insurer settles independently under its own terms. On the choice of "
@@ -91,6 +93,8 @@ def _recommendation(
                 for a in s.adjudications
                 if a.claim_id == adj.claim_id
             )
+            if worst <= adj.upfront_cash_paise:
+                continue
             reasons.append(
                 f"{first.policy_id} first makes {adj.claim_id} cashless at the network hospital: "
                 f"{format_inr(adj.upfront_cash_paise)} at discharge instead of {format_inr(worst)}."

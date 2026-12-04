@@ -1,0 +1,4 @@
+{
+  "description": "The main case: both policies, the four inputs as read, Insurer2 queries the first pre-auth.",
+  "insurer": "main"
+}

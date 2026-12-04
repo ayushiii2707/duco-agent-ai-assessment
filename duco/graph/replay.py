@@ -7,7 +7,7 @@ live_coding.json). The checks that run on them are the real ones; only the LLM i
 
 import json
 import re
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -37,25 +37,39 @@ def _readings() -> dict[str, Any]:
     return recorded("live_readings.json")
 
 
-def reading(doc_id: str) -> DocumentExtraction:
+def reading(doc_id: str, edits: dict[str, Any] | None = None) -> DocumentExtraction:
+    """The recorded reading of `doc_id`, with a scenario's `edits` applied.
+
+    `edits` sets field values ({"fields": {"room_category": "Single"}}) or the stated total
+    ({"stated_total_paise": 300000}). Evidence quotes are kept, so every check still runs.
+    """
     data = {e["doc_id"]: e for e in _readings()["extractions"]}
-    return DocumentExtraction.model_validate(data[doc_id])
+    extraction = DocumentExtraction.model_validate(data[doc_id])
+    for name, value in (edits or {}).get("fields", {}).items():
+        field = extraction.fields[name].model_copy(update={"value": value})
+        extraction.fields[name] = field
+    if (total := (edits or {}).get("stated_total_paise")) is not None:
+        stated = extraction.stated_total_paise.model_copy(update={"value": total})
+        extraction = extraction.model_copy(update={"stated_total_paise": stated})
+    return extraction
 
 
 def _replayed(doc: SourceDocument) -> list:
     return [note(TraceEventType.TOOL_CALL, f"replayed the recorded reading of {doc.doc_id}")]
 
 
-def replay_image(doc: SourceDocument, *, hints=(), **_: Any) -> ImageResult:
-    return ImageResult(reading(doc.doc_id), [], _replayed(doc))
+def replay_image(doc: SourceDocument, *, hints=(), edits=None, **_: Any) -> ImageResult:
+    return ImageResult(reading(doc.doc_id, (edits or {}).get(doc.doc_id)), [], _replayed(doc))
 
 
-def replay_pdf(doc: SourceDocument, **_: Any) -> MriResult:
-    return MriResult(reading(doc.doc_id), [], _replayed(doc))
+def replay_pdf(doc: SourceDocument, *, edits=None, **_: Any) -> MriResult:
+    return MriResult(reading(doc.doc_id, (edits or {}).get(doc.doc_id)), [], _replayed(doc))
 
 
-def replay_transcript(doc: SourceDocument, **_: Any) -> TranscriptResult:
+def replay_transcript(doc: SourceDocument, *, intents=None, **_: Any) -> TranscriptResult:
     plan = TaskPlan.model_validate(_readings()["task_plan"])
+    if intents is not None:
+        plan = plan.model_copy(update={"intents": list(intents)})
     return TranscriptResult(plan, reading(doc.doc_id), [], _replayed(doc))
 
 
@@ -66,8 +80,12 @@ def replay_chooser(system: str, content: list[dict[str, Any]]) -> CodingDecision
     return CodingDecision.model_validate(decisions[claim_id])
 
 
-def readers(**overrides: Any) -> Readers:
-    base = {"image": replay_image, "pdf": replay_pdf, "transcript": replay_transcript}
+def readers(*, edits=None, intents=None, **overrides: Any) -> Readers:
+    base = {
+        "image": partial(replay_image, edits=edits),
+        "pdf": partial(replay_pdf, edits=edits),
+        "transcript": partial(replay_transcript, intents=intents),
+    }
     return Readers(**(base | overrides))
 
 

@@ -38,6 +38,8 @@ class FaultKind(StrEnum):
     """A required element is dropped from an otherwise valid response."""
     QUERY = "query"
     """The insurer pends a pre-auth with a Communication asking for documents."""
+    NOT_IN_FORCE = "not_in_force"
+    """The policy has lapsed: eligibility answers inforce=false for everyone on it."""
 
 
 _ONLY_FOR = {
@@ -161,6 +163,13 @@ SCENARIOS: dict[str, InsurerScenario] = {
                 calls=[1],
             ),
             MRI_QUERY,
+        ),
+        _scenario(
+            "single_policy",
+            "PLAN-B has lapsed: eligibility says not in force, so only PLAN-A can pay.",
+            FaultRule(
+                operation=Operation.ELIGIBILITY, kind=FaultKind.NOT_IN_FORCE, policy_id="PLAN-B"
+            ),
         ),
         _scenario(
             "insurer_outage",

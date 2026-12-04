@@ -60,3 +60,11 @@ def test_cli_replay_runs_a_fresh_clone_with_no_key_or_cache(tmp_path, capsys, mo
     trace = (tmp_path / "replay" / "trace.jsonl").read_text()
     assert "replayed the recorded reading of surgeon_estimate" in trace
     assert "clinical review" not in trace.lower()
+
+
+def test_cli_runs_a_scenario_variant(tmp_path, capsys):
+    args = ["run", "--runs-dir", str(tmp_path), "--no-png", "--approve", "--run-id", "v"]
+    assert main([*args, "--variant", "single_policy"]) == 0
+    out = capsys.readouterr().out
+    assert "Family out-of-pocket: ₹70,500" in out and "under every ordering" not in out
+    assert "PLAN-B is not in force" in (tmp_path / "v" / "trace.jsonl").read_text()
