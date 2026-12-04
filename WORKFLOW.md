@@ -317,6 +317,14 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 **Human call:** File in date order, physio claim first, so every insurer figure matches the engine, rather than sending only the surgery pre-auths and explaining a ₹4,500 gap.
 
+### 31. Made the agent runnable offline from a fresh clone
+**What:**
+- The live replies recorded from the AI model now ship with the code, and `duco run --replay` reads and codes with them. Every check still runs on them; only the AI call is replayed.
+- Without it, a fresh clone with no API key and no saved replies stopped at human review on every document.
+- In replay mode the AI's clinical review of the letters is skipped and the trace says nothing about it; the deterministic letter checklist still runs.
+
+**Why:** Anyone checking the work, and the scenario runs to come, must be able to reproduce the PLAN §4 answer without an API key or another machine's cache.
+
 ---
 
 ## Quick revision: questions to be ready for
