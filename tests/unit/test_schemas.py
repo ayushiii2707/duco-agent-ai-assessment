@@ -8,16 +8,20 @@ from pydantic import ValidationError
 from duco.schemas import (
     Accumulators,
     AgentState,
+    ApprovalDecision,
     ClaimCase,
     CodeAssignment,
     CodingDecision,
     DocumentExtraction,
     DocumentReading,
     Extracted,
+    InsurerSubmission,
     LetterReview,
     LineItem,
     PolicySchedule,
+    Position,
     Provider,
+    SubmissionStatus,
     TaskPlan,
 )
 
@@ -115,3 +119,25 @@ def test_reading_schemas_have_no_free_form_objects(model):
                 walk(value)
 
     walk(model.model_json_schema())
+
+
+def test_a_submission_starts_planned_and_records_the_engine_amount():
+    sub = InsurerSubmission(
+        claim_id="CLM-SURG-AARAV",
+        policy_id="PLAN-A",
+        use="preauthorization",
+        position=Position.FIRST,
+        payer_sequence=["PLAN-A", "PLAN-B"],
+        expected_paid_paise=40050000,
+    )
+    assert sub.status is SubmissionStatus.PLANNED and sub.insurer_paid_paise is None
+    with pytest.raises(ValidationError):
+        sub.model_validate({**sub.model_dump(), "use": "predetermination"})
+    with pytest.raises(ValidationError):
+        sub.model_validate({**sub.model_dump(), "expected_paid_paise": -1})
+
+
+def test_an_approval_must_say_yes_or_no():
+    assert ApprovalDecision.model_validate({"approved": True}).approver == ""
+    with pytest.raises(ValidationError):
+        ApprovalDecision.model_validate({"approve": "yes"})
