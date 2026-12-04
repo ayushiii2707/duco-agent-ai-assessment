@@ -1,0 +1,95 @@
+{
+ "_note": "The coding LLM's decisions (gpt-5.5, 2026-12-04) for the claims assembled from live_readings.json. Replayed by tests instead of calling the LLM.",
+ "decisions": {
+  "CLM-PT-PRIYA": {
+   "choices": [
+    {
+     "system": "cpt",
+     "code": "97161",
+     "line_id": "PT-1",
+     "evidence_quote": "Initial physiotherapy assessment (low complexity)",
+     "source": "pt_invoice",
+     "rationale": "The line describes an initial physiotherapy assessment of low complexity, matching the low-complexity physical therapy evaluation candidate."
+    },
+    {
+     "system": "icd10cm",
+     "code": "M54.50",
+     "line_id": "PT-1",
+     "evidence_quote": "Chronic low back pain (non-radicular)",
+     "source": "pt_invoice",
+     "rationale": "The documentation supports low back pain without a more specific supported subtype such as vertebrogenic pain."
+    },
+    {
+     "system": "icd10cm",
+     "code": "G89.29",
+     "line_id": "PT-1",
+     "evidence_quote": "Chronic low back pain (non-radicular)",
+     "source": "pt_invoice",
+     "rationale": "The pain is documented as chronic; this secondary-only code accompanies the low back pain diagnosis."
+    },
+    {
+     "system": "cpt",
+     "code": "97110",
+     "line_id": "PT-2",
+     "evidence_quote": "Therapeutic exercise session, 45 min",
+     "source": "pt_invoice",
+     "rationale": "The line describes a therapeutic exercise session, matching therapeutic exercise for strength, endurance, range of motion, or flexibility."
+    },
+    {
+     "system": "icd10cm",
+     "code": "M54.50",
+     "line_id": "PT-2",
+     "evidence_quote": "Chronic low back pain (non-radicular)",
+     "source": "pt_invoice",
+     "rationale": "The therapeutic exercise is justified by the documented low back pain, without a more specific supported subtype."
+    },
+    {
+     "system": "icd10cm",
+     "code": "G89.29",
+     "line_id": "PT-2",
+     "evidence_quote": "Chronic low back pain (non-radicular)",
+     "source": "pt_invoice",
+     "rationale": "The pain is documented as chronic; this secondary-only code accompanies the low back pain diagnosis."
+    }
+   ],
+   "needs_human_review": []
+  },
+  "CLM-SURG-AARAV": {
+   "choices": [
+    {
+     "system": "cpt",
+     "code": "29888",
+     "line_id": "SURG-1",
+     "evidence_quote": "ACL reconstruction PKG (surgeon, OT, anaesthesia)",
+     "source": "surgeon_estimate line item SURG-1",
+     "rationale": "The line item is for arthroscopic ACL reconstruction, matching the candidate description for arthroscopic-assisted ACL repair or reconstruction."
+    },
+    {
+     "system": "icd10cm",
+     "code": "S83.511A",
+     "line_id": "SURG-1",
+     "evidence_quote": "1. Complete tear of the anterior cruciate ligament, right knee.",
+     "source": "E7 mri_report, page 2",
+     "rationale": "Right knee ACL tear supports the right anterior cruciate ligament injury diagnosis candidate for the ACL reconstruction."
+    },
+    {
+     "system": "cpt",
+     "code": "29881",
+     "line_id": "SURG-2",
+     "evidence_quote": "Partial medial meniscectomy (same sitting)",
+     "source": "surgeon_estimate line item SURG-2",
+     "rationale": "The procedure removes part of one meniscus, the medial meniscus; there is no documentation of both medial and lateral meniscectomy."
+    },
+    {
+     "system": "icd10cm",
+     "code": "S83.241A",
+     "line_id": "SURG-2",
+     "evidence_quote": "2. Oblique tear of the posterior horn of the medial meniscus, right knee.",
+     "source": "E8 mri_report, page 2",
+     "rationale": "Right knee medial meniscus tear supports the partial medial meniscectomy; no bucket-handle, peripheral, or complex tear pattern is documented, so the best-supported candidate is other tear of medial meniscus, right knee."
+    }
+   ],
+   "needs_human_review": []
+  }
+ }
+}

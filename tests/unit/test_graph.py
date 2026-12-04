@@ -3,8 +3,9 @@
 import pytest
 
 from duco.graph.build import run_case
-from duco.graph.nodes import stubs
+from duco.graph.nodes import read, stubs
 from duco.graph.trace import read_trace, verify_chain
+from duco.insurers import load_plan_schedules, load_providers
 from duco.schemas import (
     AgentState,
     Intent,
@@ -104,7 +105,17 @@ def test_passing_check_moves_on():
 
 def test_verify_node_counts_attempts_and_traces_the_retry(full_run):
     state, _ = full_run
-    broken = state.cases[0].model_copy(update={"total_paise": 1})
-    update = stubs.verify_extraction(state.model_copy(update={"cases": [broken]}))
+    invoice = state.extractions["pt_invoice"]
+    total = invoice.stated_total_paise.model_copy(update={"value": 1})
+    broken = {
+        **state.extractions,
+        "pt_invoice": invoice.model_copy(update={"stated_total_paise": total}),
+    }
+    update = read.verify_extraction(
+        state.model_copy(update={"extractions": broken, "validation_errors": []}),
+        schedules=load_plan_schedules(),
+        providers=load_providers(),
+    )
     assert update["retries"] == {"extract": 1}
-    assert update["trace"][0].event is TraceEventType.RETRY
+    assert update["trace"][-1].event is TraceEventType.RETRY
+    assert update["validation_errors"][0].message.startswith("pt_invoice:")

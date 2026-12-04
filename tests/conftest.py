@@ -25,6 +25,19 @@ def load_fixture(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text())
 
 
+@pytest.fixture(autouse=True, scope="session")
+def replayed_llm_services():
+    """Graph runs read and code with recorded live replies (tests/replay.py), not the network.
+
+    Session-scoped so module-scoped graph runs set up before any function fixture get it too.
+    """
+    from tests import replay
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("duco.graph.build.default_services", replay.services)
+        yield
+
+
 @pytest.fixture(scope="session")
 def cases() -> list[ClaimCase]:
     return [ClaimCase.model_validate(c) for c in load_fixture("extracted_cases.json")["cases"]]
