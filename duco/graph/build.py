@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from duco import llm, schemas
 from duco.clinical.coder import Chooser, llm_chooser
+from duco.cob.settlement import IRDAI, Rules
 from duco.config import get_settings
 from duco.graph.nodes import code, deliver, read, review, settle, submit
 from duco.graph.nodes import stubs as n
@@ -37,8 +38,6 @@ Approver = Callable[[dict[str, Any]], dict[str, Any]]
 
 NODES: dict[str, NodeFn] = {
     "verify_codes": code.verify_codes,
-    "plan_orderings": settle.plan_orderings,
-    "adjudicate": settle.adjudicate,
     "validate_math": settle.validate_math,
     "human_review": review.human_review,
     "approval_gate": submit.approval_gate,
@@ -104,6 +103,7 @@ def build_graph(
     services: Services | None = None,
     inputs_dir: Path | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
+    rules: Rules = IRDAI,
 ) -> CompiledStateGraph:
     """Nodes that need a service (readers, coder, insurer API, LLM reviewer, output folder)
     get it here, so the state stays plain data."""
@@ -122,6 +122,8 @@ def build_graph(
         ),
         "clinical_code": partial(code.clinical_code, chooser=services.chooser),
         "fetch_coverage": partial(settle.fetch_coverage, insurer=insurer),
+        "plan_orderings": partial(settle.plan_orderings, rules=rules),
+        "adjudicate": partial(settle.adjudicate, rules=rules),
         "submit_preauth": partial(submit.submit_preauth, insurer=insurer),
         "handle_query": partial(submit.handle_query, insurer=insurer),
         "draft_letter": deliver.draft_letter,
@@ -290,6 +292,7 @@ def _open_run(
     reviewer: Structured | None,
     inputs_dir: Path | None,
     checkpointer: BaseCheckpointSaver | None,
+    rules: Rules,
 ) -> Run:
     run_dir = (runs_dir or get_settings().runs_dir) / run_id
     trace_path = run_dir / "trace.jsonl"
@@ -302,6 +305,7 @@ def _open_run(
         services=services,
         inputs_dir=inputs_dir,
         checkpointer=checkpointer or durable_checkpointer(run_dir / CHECKPOINTS),
+        rules=rules,
     )
     return Run(graph, {"configurable": {"thread_id": run_id}}, trace_path)
 
@@ -322,6 +326,7 @@ def start_run(
     reviewer: Structured | None = llm.structured,
     inputs_dir: Path | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
+    rules: Rules = IRDAI,
 ) -> Run:
     """Run the graph until it finishes or pauses for a person; see `Run.resume`.
 
@@ -342,6 +347,7 @@ def start_run(
         reviewer=reviewer,
         inputs_dir=inputs_dir,
         checkpointer=checkpointer,
+        rules=rules,
     )
     initial = AgentState(run_id=run_id, user_query=user_query, task_plan=task_plan)
     run.result = run.graph.invoke(initial, run.config)
@@ -358,6 +364,7 @@ def reopen_run(
     services: Services | None = None,
     reviewer: Structured | None = llm.structured,
     inputs_dir: Path | None = None,
+    rules: Rules = IRDAI,
 ) -> Run:
     """A run started earlier, rebuilt from its checkpoints with the services it ran with.
 
@@ -377,6 +384,7 @@ def reopen_run(
         reviewer=reviewer,
         inputs_dir=inputs_dir,
         checkpointer=None,
+        rules=rules,
     )
     run.result = {"__interrupt__": list(run.graph.get_state(run.config).interrupts)}
     return run

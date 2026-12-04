@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import Field
 
 from duco.config import REPO_ROOT
-from duco.schemas import Contract, Intent
+from duco.schemas import Contract, Framework, Intent
 
 SCENARIOS_DIR = REPO_ROOT / "scenarios"
 
@@ -26,6 +26,10 @@ class Variant(Contract):
     """doc_id → changes to its recorded reading (see duco.graph.replay.reading)."""
     intents: list[Intent] | None = None
     """Replaces the outputs the transcript asks for."""
+    framework: Framework = Framework.IRDAI
+    """naic_comparator settles under the labelled US comparator instead of IRDAI."""
+    non_duplication: list[str] = Field(default_factory=list)
+    """US comparator only: policies assumed to coordinate as non-duplication secondaries."""
 
 
 def load(name: str, root: Path = SCENARIOS_DIR) -> Variant:
@@ -41,10 +45,12 @@ def names(root: Path = SCENARIOS_DIR) -> list[str]:
 
 def run_kwargs(variant: Variant) -> dict[str, Any]:
     """`start_run` arguments for this variant: replayed readers, no live clinical review."""
+    from duco.cob.settlement import Rules
     from duco.graph import replay
 
     return {
         "scenario": variant.insurer,
         "services": replay.services(edits=variant.edits, intents=variant.intents),
         "reviewer": None,
+        "rules": Rules(variant.framework, frozenset(variant.non_duplication)),
     }

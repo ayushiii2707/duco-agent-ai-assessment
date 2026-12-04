@@ -2,12 +2,20 @@
 
 Under IRDAI (Master Circular 29.05.2024, Ch. I ¶18(a)) the policyholder chooses which
 policy to claim first, so every permutation of the patient's policies is legal. The NAIC
-order-of-benefit rules are a US comparator only and are not enumerated here.
+order-of-benefit rules are a US comparator only: `naic_first` names the policy NAIC §6D(1)
+would put first, and those orderings are labelled "US comparator".
 """
 
 from itertools import permutations
 
-from duco.schemas import CareSetting, ClaimCase, NetworkStatus, Ordering, PolicySchedule
+from duco.schemas import (
+    CareSetting,
+    ClaimCase,
+    Framework,
+    NetworkStatus,
+    Ordering,
+    PolicySchedule,
+)
 
 
 def eligible_policies(case: ClaimCase, schedules: dict[str, PolicySchedule]) -> list[str]:
@@ -27,9 +35,34 @@ def cashless_possible(case: ClaimCase, schedule: PolicySchedule) -> bool:
     return case.setting == CareSetting.INPATIENT and in_network(case, schedule)
 
 
-def label(case: ClaimCase, schedules: dict[str, PolicySchedule], sequence: list[str]) -> str:
+def naic_first(case: ClaimCase, schedules: dict[str, PolicySchedule]) -> str | None:
+    """US comparator, NAIC §6D(1): the plan covering the person other than as a dependent.
+
+    None unless exactly one policy covers the patient as its policyholder. The §6D birthday
+    rule is for dependent children only and is never applied to spouses, so it is not used.
+    """
+    own = [
+        pid
+        for pid in eligible_policies(case, schedules)
+        if schedules[pid].policyholder_id == case.patient_id
+    ]
+    return own[0] if len(own) == 1 else None
+
+
+def label(
+    case: ClaimCase,
+    schedules: dict[str, PolicySchedule],
+    sequence: list[str],
+    framework: Framework = Framework.IRDAI,
+) -> str:
     first = schedules[sequence[0]]
     notes = []
+    if framework is Framework.NAIC_COMPARATOR:
+        notes.append(
+            "US comparator: NAIC §6D(1) order"
+            if naic_first(case, schedules) == first.policy_id
+            else "US comparator: not the NAIC order"
+        )
     if first.policyholder_id == case.patient_id:
         notes.append("patient's own policy")
     if cashless_possible(case, first):
@@ -37,8 +70,16 @@ def label(case: ClaimCase, schedules: dict[str, PolicySchedule], sequence: list[
     return f"{first.policy_id} first" + (f" ({', '.join(notes)})" if notes else "")
 
 
-def irdai_orderings(case: ClaimCase, schedules: dict[str, PolicySchedule]) -> list[Ordering]:
-    """Every order in which the patient may claim their policies; none if no policy covers them."""
+def irdai_orderings(
+    case: ClaimCase,
+    schedules: dict[str, PolicySchedule],
+    framework: Framework = Framework.IRDAI,
+) -> list[Ordering]:
+    """Every order in which the patient may claim their policies; none if no policy covers them.
+
+    Under the US comparator the same orders are simulated, so the effect of order shows;
+    NAIC itself allows only the §6D one, and the labels say which that is.
+    """
     policies = eligible_policies(case, schedules)
     if not policies:
         return []
@@ -46,7 +87,8 @@ def irdai_orderings(case: ClaimCase, schedules: dict[str, PolicySchedule]) -> li
         Ordering(
             claim_id=case.claim_id,
             sequence=list(sequence),
-            label=label(case, schedules, list(sequence)),
+            framework=framework,
+            label=label(case, schedules, list(sequence), framework),
         )
         for sequence in permutations(policies)
     ]

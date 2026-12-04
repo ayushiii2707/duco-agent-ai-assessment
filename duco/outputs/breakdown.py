@@ -29,12 +29,14 @@ def render_summary(state: AgentState) -> str:
     """Plain-text summary of every claim, ordering and the recommendation."""
     cases = {case.claim_id: case for case in state.cases}
     policies = " / ".join(sorted(state.coverage))
+    by_claim = _orderings_by_claim(state)
+    width = max([46] + [len(a.ordering.label) for adjs in by_claim.values() for a in adjs])
     header = (
-        f"  {'Ordering':<46} {'1st pays':>11} {'2nd pays':>11} {'You pay':>9} "
+        f"  {'Ordering':<{width}} {'1st pays':>11} {'2nd pays':>11} {'You pay':>9} "
         f"{'Upfront':>11}   SI left {policies}"
     )
     lines = [f"DuCO-Agent · run {state.run_id}", ""]
-    for claim_id, adjudications in _orderings_by_claim(state).items():
+    for claim_id, adjudications in by_claim.items():
         case = cases[claim_id]
         lines += [
             f"{case.description} ({claim_id}) · billed {format_inr(case.total_paise)}",
@@ -45,7 +47,7 @@ def render_summary(state: AgentState) -> str:
             # A single policy in force has no second payer.
             second = format_inr(adj.steps[1].paid_paise) if len(adj.steps) > 1 else "-"
             lines.append(
-                f"  {adj.ordering.label:<46} {format_inr(first.paid_paise):>11} "
+                f"  {adj.ordering.label:<{width}} {format_inr(first.paid_paise):>11} "
                 f"{second:>11} {format_inr(adj.member_oop_paise):>9} "
                 f"{format_inr(adj.upfront_cash_paise):>11}   {_si_left(state, adj)}"
             )
@@ -55,6 +57,11 @@ def render_summary(state: AgentState) -> str:
     if len(totals) == 1:
         every = " under every ordering" if len(state.strategies) > 1 else ""
         lines.append(f"Family out-of-pocket: {format_inr(totals.pop())}{every}")
+    elif totals:
+        lines.append("Family out-of-pocket depends on the order:")
+        lines += [
+            f"  {format_inr(s.total_oop_paise):>9}  {s.strategy_id}" for s in state.strategies
+        ]
     rec = state.recommendation
     if rec:
         lines += ["", f"Recommendation: {rec.headline}"]
