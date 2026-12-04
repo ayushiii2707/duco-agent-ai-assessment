@@ -40,7 +40,6 @@ NODES: dict[str, NodeFn] = {
     "validate_math": settle.validate_math,
     "human_review": n.human_review,
     "approval_gate": submit.approval_gate,
-    "submit_preauth": n.submit_preauth,
     "handle_query": n.handle_query,
     "final_answer": n.final_answer,
 }
@@ -122,6 +121,7 @@ def build_graph(
         ),
         "clinical_code": partial(code.clinical_code, chooser=services.chooser),
         "fetch_coverage": partial(settle.fetch_coverage, insurer=insurer),
+        "submit_preauth": partial(submit.submit_preauth, insurer=insurer),
         "draft_letter": deliver.draft_letter,
         "critique_letter": partial(deliver.critique_letter, reviewer=reviewer),
         "render_outputs": partial(deliver.render_outputs, out_dir=out_dir, png=png),
@@ -183,8 +183,13 @@ def build_graph(
     )
     branch(
         "submit_preauth",
-        n.route_after_submit,
-        {"query": "handle_query", "done": "render_outputs"},
+        submit.route_after_submit,
+        {
+            "query": "handle_query",
+            "done": "render_outputs",
+            "retry": "submit_preauth",
+            "human_review": "human_review",
+        },
     )
     graph.add_edge("handle_query", "submit_preauth")
     graph.add_edge("human_review", "final_answer")

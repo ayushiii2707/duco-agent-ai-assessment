@@ -22,7 +22,6 @@ from duco.schemas import (
     Coverage,
     Intent,
     LetterSection,
-    LetterStatus,
     NetworkStatus,
     Ordering,
     PreAuthLetter,
@@ -133,19 +132,6 @@ def critique_letter(state: AgentState) -> Update:
     return {"letters": letters, **checked(state, "draft_letter", [])}
 
 
-def submit_preauth(state: AgentState) -> Update:
-    letters = [
-        letter.model_copy(
-            update={
-                "status": LetterStatus.SUBMITTED,
-                "reference": f"STUB-{letter.policy_id}-{letter.claim_id}",
-            }
-        )
-        for letter in state.letters
-    ]
-    return {"letters": letters, "trace": [_stub_note("no insurer API yet")]}
-
-
 def handle_query(state: AgentState) -> Update:
     queries = [q.model_copy(update={"answered": True}) for q in state.queries]
     return {"queries": queries}
@@ -218,9 +204,3 @@ def needs_preauth(state: AgentState) -> tuple[str, str]:
 
 def route_after_critique(state: AgentState) -> tuple[str, str]:
     return route_after_check("draft_letter")(state)
-
-
-def route_after_submit(state: AgentState) -> tuple[str, str]:
-    if any(not q.answered for q in state.queries):
-        return "query", "insurer raised a query"
-    return "done", "no open insurer queries"

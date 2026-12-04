@@ -31,6 +31,8 @@ FULL_PATH = [
     "approval_gate",  # pauses for a person
     "approval_gate",  # runs again on resume
     "submit_preauth",
+    "handle_query",  # Insurer2 asks for the MRI before registering the intimation
+    "submit_preauth",
     "render_outputs",
     "final_answer",
 ]
@@ -56,7 +58,8 @@ def test_full_case_visits_every_stage(full_run):
     assert len(state.strategies) == 4
     assert state.recommendation is not None
     assert {letter.policy_id for letter in state.letters} == {"PLAN-A", "PLAN-B"}
-    assert all(letter.status is LetterStatus.SUBMITTED for letter in state.letters)
+    statuses = {letter.policy_id: letter.status for letter in state.letters}
+    assert statuses == {"PLAN-A": LetterStatus.ACCEPTED, "PLAN-B": LetterStatus.QUERY_RAISED}
 
 
 def test_trace_file_is_chained_and_mirrors_node_events(full_run):

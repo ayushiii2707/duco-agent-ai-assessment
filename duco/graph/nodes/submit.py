@@ -9,23 +9,37 @@ later one is settled against: the insurer only applies the deductible Priya's ph
 already met once that claim has reached it, so the physio claim goes first.
 """
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
 from duco.cob.money import format_inr
+from duco.graph.nodes.settle import calls_since
 from duco.graph.nodes.stubs import MAX_RETRIES, checked
 from duco.graph.trace import note
+from duco.insurers.client import (
+    ClaimDecision,
+    ClaimSubmission,
+    DecisionStatus,
+    InsurerClient,
+    InsurerError,
+)
 from duco.outputs.sankey import chosen_strategy
 from duco.schemas import (
     AgentState,
     ApprovalDecision,
     CareSetting,
     ClaimCase,
+    InsurerQuery,
     InsurerSubmission,
     LetterStatus,
+    Position,
+    PreAuthLetter,
+    SettlementStep,
     SubmissionStatus,
+    TraceEvent,
     TraceEventType,
     ValidationIssue,
 )
@@ -154,3 +168,190 @@ def route_after_approval(state: AgentState) -> tuple[str, str]:
     if state.approval is not None and state.approval.approved:
         return "submit", "a person approved the filing plan"
     return "declined", "a person declined; nothing is sent and the letters stay drafts"
+
+
+# --- Filing --------------------------------------------------------------------------------
+
+LETTER_STATUS = {
+    SubmissionStatus.QUERIED: LetterStatus.QUERY_RAISED,
+    SubmissionStatus.ACCEPTED: LetterStatus.ACCEPTED,
+    SubmissionStatus.DENIED: LetterStatus.REJECTED,
+}
+
+
+def engine_step(state: AgentState, sub: InsurerSubmission) -> SettlementStep:
+    adj = next(a for a in chosen_strategy(state).adjudications if a.claim_id == sub.claim_id)
+    return next(step for step in adj.steps if step.policy_id == sub.policy_id)
+
+
+@dataclass
+class Outcome:
+    """One insurer answer, recorded: the updated submission, plus what it adds to the state."""
+
+    submission: InsurerSubmission
+    queries: list[InsurerQuery] = field(default_factory=list)
+    issues: list[ValidationIssue] = field(default_factory=list)
+    events: list[TraceEvent] = field(default_factory=list)
+
+
+def record(
+    node: str, sub: InsurerSubmission, decision: ClaimDecision, step: SettlementStep
+) -> Outcome:
+    """Turn the insurer's answer into a status, and check an approval against the engine."""
+    label = f"{sub.claim_id} → {sub.policy_id}"
+    if decision.status is DecisionStatus.QUERIED:
+        query = decision.query.model_copy(update={"query_id": decision.query_id})
+        return Outcome(
+            sub.model_copy(
+                update={"status": SubmissionStatus.QUERIED, "disposition": decision.disposition}
+            ),
+            queries=[query],
+            events=[
+                note(
+                    TraceEventType.DECISION,
+                    f"{label}: insurer asked for {', '.join(query.requested_documents)}",
+                    message=query.message,
+                )
+            ],
+        )
+    if decision.status is DecisionStatus.DENIED:
+        denied = sub.model_copy(
+            update={"status": SubmissionStatus.DENIED, "disposition": decision.disposition}
+        )
+        issue = ValidationIssue(
+            node=node,
+            check="insurer_denied",
+            message=f"{label}: denied: {decision.disposition} {decision.errors}",
+            retryable=False,
+        )
+        return Outcome(denied, issues=[issue])
+
+    paid = decision.adjudication.paid_paise if decision.adjudication else None
+    accepted = sub.model_copy(
+        update={
+            "status": SubmissionStatus.ACCEPTED,
+            "insurer_paid_paise": paid,
+            "reference": decision.reference,
+            "disposition": decision.disposition,
+        }
+    )
+    differences = decision.discrepancies(step)
+    events = [
+        note(
+            TraceEventType.DECISION,
+            f"{label}: {decision.disposition}",
+            engine=format_inr(sub.expected_paid_paise),
+            insurer=format_inr(paid) if paid is not None else None,
+            matches_engine=not differences,
+            reference=decision.reference,
+        )
+    ]
+    issues = []
+    if differences:
+        # The engine and the insurer apply the same terms to the same history, so a gap
+        # means a fact differs between them; retrying would give the same answer.
+        issues.append(
+            ValidationIssue(
+                node=node,
+                check="insurer_disagrees",
+                message=f"{label}: the insurer's figures differ from the engine's: "
+                + "; ".join(differences),
+                retryable=False,
+            )
+        )
+    return Outcome(accepted, issues=issues, events=events)
+
+
+def _letters(letters: list[PreAuthLetter], subs: list[InsurerSubmission]) -> list[PreAuthLetter]:
+    """A pre-auth letter follows its submission once it has been sent."""
+    sent = {
+        (s.policy_id, s.claim_id): s
+        for s in subs
+        if s.use == "preauthorization" and s.status in LETTER_STATUS
+    }
+    out = []
+    for letter in letters:
+        sub = sent.get((letter.policy_id, letter.claim_id))
+        if sub is not None:
+            letter = letter.model_copy(
+                update={"status": LETTER_STATUS[sub.status], "reference": sub.reference}
+            )
+        out.append(letter)
+    return out
+
+
+def submit_preauth(state: AgentState, *, insurer: InsurerClient) -> Update:
+    """File the approved plan in order, stopping at the first submission that must wait.
+
+    Anything already sent is skipped, so running again after a query (or a retry) never
+    files a claim twice. A second payer is sent what the first insurer actually paid.
+    """
+    cases = {case.claim_id: case for case in state.cases}
+    subs = list(state.submissions)
+    queries = list(state.queries)
+    issues: list[ValidationIssue] = []
+    events: list[TraceEvent] = []
+    start = len(insurer.calls)
+    for i, sub in enumerate(subs):
+        if sub.status is SubmissionStatus.ACCEPTED:
+            continue
+        if sub.status is not SubmissionStatus.APPROVED:
+            events.append(
+                note(
+                    TraceEventType.DECISION,
+                    f"holding the rest of the plan: {sub.claim_id} → {sub.policy_id} "
+                    f"is {sub.status}",
+                )
+            )
+            break
+        prior = None
+        if sub.position is Position.SECOND:
+            first = next(
+                s for s in subs if s.claim_id == sub.claim_id and s.position is Position.FIRST
+            )
+            prior = first.insurer_paid_paise
+        submission = ClaimSubmission(
+            case=cases[sub.claim_id],
+            policy_id=sub.policy_id,
+            payer_sequence=sub.payer_sequence,
+            prior_payer_paid_paise=prior,
+            attachments=sub.attachments,
+        )
+        send = insurer.submit_preauth if sub.use == "preauthorization" else insurer.submit_claim
+        try:
+            decision = send(submission)
+        except InsurerError as exc:
+            issues.append(exc.to_issue("submit_preauth"))
+            break
+        outcome = record("submit_preauth", sub, decision, engine_step(state, sub))
+        subs[i] = outcome.submission
+        queries += outcome.queries
+        issues += outcome.issues
+        events += outcome.events
+        if outcome.submission.status is not SubmissionStatus.ACCEPTED or outcome.issues:
+            break
+    result = checked(state, "submit_preauth", issues)
+    return {
+        **result,
+        "submissions": subs,
+        "letters": _letters(state.letters, subs),
+        "queries": queries,
+        "trace": calls_since(insurer, start) + events + result.get("trace", []),
+    }
+
+
+def route_after_submit(state: AgentState) -> tuple[str, str]:
+    if state.validation_errors:
+        final = [i for i in state.validation_errors if not i.retryable]
+        if final:
+            return "human_review", f"{len(final)} insurer answer(s) a retry cannot change"
+        if state.retries.get("submit_preauth", 0) <= MAX_RETRIES:
+            return "retry", "the insurer could not be reached; filing again"
+        return "human_review", f"filing failed after {MAX_RETRIES} retries"
+    open_queries = [q for q in state.queries if not q.answered]
+    if open_queries:
+        return "query", f"{len(open_queries)} insurer query(ies) to answer"
+    waiting = [s for s in state.submissions if s.status is not SubmissionStatus.ACCEPTED]
+    if waiting:
+        return "done", f"{len(waiting)} submission(s) not accepted; see the trace"
+    return "done", "every claim and pre-auth accepted, at the engine's amounts"

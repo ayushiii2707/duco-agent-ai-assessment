@@ -18,7 +18,7 @@ from duco.schemas import AgentState, TraceEventType, ValidationIssue
 Update = dict[str, Any]
 
 
-def _calls_since(insurer: InsurerClient, start: int) -> list[Any]:
+def calls_since(insurer: InsurerClient, start: int) -> list[Any]:
     return [
         note(record.trace_event, record.trace_reason, **record.trace_detail())
         for record in insurer.calls[start:]
@@ -40,7 +40,7 @@ def fetch_coverage(state: AgentState, *, insurer: InsurerClient) -> Update:
     return {
         **result,
         "coverage": coverage,
-        "trace": _calls_since(insurer, start) + result.get("trace", []),
+        "trace": calls_since(insurer, start) + result.get("trace", []),
     }
 
 
