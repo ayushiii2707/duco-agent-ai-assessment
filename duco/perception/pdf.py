@@ -43,15 +43,27 @@ CITE_SYSTEM = (
     "You quote radiology reports precisely. Every cited_text is copied verbatim from the "
     "report as one contiguous span, exactly as printed: no paraphrase, ellipsis or edit."
 )
+CONTEXT_LINES = {
+    "patient_name": "the patient's name",
+    "age_sex": "age and sex",
+    "referring_doctor": "the referring doctor",
+    "scan_date": "the date of scan",
+    "study": "the study",
+    "injury_date": "the clinical history",
+    "injury_mechanism": "the clinical history",
+}
+"""Each identification field the structured reading reads, and how the cited reading is asked
+for its line. A field whose line is never quoted can't be corroborated and stays at 0.6.
+Laterality is left out: "right" is in most finding lines, which must not be skipped as context,
+and the study line already corroborates it."""
+CONTEXT_FIELDS = tuple(CONTEXT_LINES)
 CITE_PROMPT = (
-    "Quote the lines that give the patient's name, the date of scan, the study and the "
-    "clinical history, then every abnormal finding and every numbered impression item in this "
-    "report, one passage each. For each give the claim in your words, the cited_text copied "
-    "verbatim and its page. Do not summarise or add anything."
+    "Quote the lines that give the patient's name, age and sex, the referring doctor, the date "
+    "of scan, the study and the clinical history, then every abnormal finding and every "
+    "numbered impression item in this report, one passage each. For each give the claim in "
+    "your words, the cited_text copied verbatim and its page. Do not summarise or add anything."
 )
 REQUIRED_FIELDS = ("patient_name", "scan_date", "study", "laterality")
-CONTEXT_FIELDS = ("patient_name", "scan_date", "study", "injury_date", "injury_mechanism")
-"""Fields whose lines the cited reading quotes alongside the findings."""
 
 Structured = Callable[..., DocumentReading]
 Cited = Callable[..., list[llm.CitedPassage]]

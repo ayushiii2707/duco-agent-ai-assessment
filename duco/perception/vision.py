@@ -73,14 +73,21 @@ total_text: the marked column's total.
 MAPPER_SYSTEM = """\
 You transcribe a document image for a second, independent check. Do not interpret it.
 fields: one per labelled value on the page, printed or handwritten; name is the label as
-printed, in lower case. If any table column is circled, ringed, ticked or bracketed by hand,
-add a field named marked_column whose value is that column's header as printed.
+printed, in lower case. Text without a label is transcribed too, each as one field:
+- letterhead: the issuer's name exactly as printed at the top of the page;
+- every handwritten note or annotation, named "handwritten note N" (N from 1);
+- every list under a heading (for example a log of dates), named by the heading, with the
+  whole list copied in order as the value.
+If any table column is circled, ringed, ticked or bracketed by hand, add a field named
+marked_column whose value is that column's header as printed.
 line_items: one per table cell that holds an amount, including totals and rates. When a table
 prices several columns, description is "<row label> | <column header>"; otherwise it is the
 row's description. amount_text is the amount exactly as printed.
 total_text: the document's total if it states exactly one, else null.
 """
-MAPPER_PROMPT = "Transcribe every label, value and priced table cell on this page."
+MAPPER_PROMPT = (
+    "Transcribe every label, value, unlabelled block of text and priced table cell on this page."
+)
 
 REQUIRED = {
     DocumentKind.PT_INVOICE: ("patient_name", "provider_name", "invoice_date", "session_log"),
