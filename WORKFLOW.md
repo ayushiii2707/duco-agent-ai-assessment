@@ -253,6 +253,23 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 27. Merged the provider switch, and recorded a review on every merged pull request
+**What:**
+- Before merging the letters wiring (#24) and the OpenAI switch (#25), both were tested together on a scratch copy first. The only conflict was this log, where both added an entry.
+- After merging, a real test bug showed up. Two tests read the developer's own saved AI replies, so once a live letter review had been saved, they failed on that machine while CI, which has none, stayed green. Tests now get an empty reply cache of their own.
+- Fifteen merged pull requests had no review comment, which the workflow requires. Each now has one, marked as a post-merge review and pinned to the commit it reviews. Each review was checked against the code, the CI history and the first live run.
+- The reviews left four follow-ups:
+  - **MRI confidence:** the referring doctor's line is never quoted by the second reading, so the whole MRI reading scores 0.6 even when both readings agree.
+  - **Regulation sentence:** the ordering explanation still writes its IRDAI sentence inline instead of taking it from the recorded regulations.
+  - **Test dependency:** a test library that the tests import directly should be declared.
+  - **Hospital name:** the estimate's hospital name could be checked against the insurer's network list instead of needing both readings to copy it.
+
+**Why:** A review records what was actually checked, and the test bug shows why. It only appears once the agent has run live, which CI never does.
+
+**Human call:** Merge both, comment on every pull request, and keep the documentation current so every open item is tracked.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -273,3 +290,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **Why not retry every failed check?** Only when trying again can change the answer. A brief insurer outage can clear, so it is retried. The settlement engine gives the same answer every time, so a failed maths check goes straight to a person.
 - **What happens when the AI part is unavailable?** The deterministic work still finishes. The letters, charts and audio are delivered, and the missing AI check is flagged for a person in the trace instead of being skipped silently.
 - **What happens if you have to change AI provider?** Only the gateway changes. Every reply is checked against the documents and code tables in code, so the checks, the routing and the tests stay the same. The MRI's quotes are verified against the PDF text by code rather than trusted from the API.
+- **How do you know merged work was reviewed?** Every pull request has a review pinned to the commit it checked, saying what was run and what was found. Reviews written after merging say so, and anything they find is logged as a follow-up.
