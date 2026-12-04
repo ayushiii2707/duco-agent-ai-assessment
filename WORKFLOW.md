@@ -364,6 +364,23 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 35. Showed when payer order would change out-of-pocket: the US comparator
+**What:**
+- A new variant, `naic_comparator`, settles the same case under the US NAIC model rules. It is labelled "US comparator (not Indian law)" everywhere and nothing is filed.
+- NAIC §6D(1) puts the plan that covers the person as an employee first: Plan A for Priya's physio, Plan B for Aarav's surgery. The birthday rule is for dependent children only, so it is never used for spouses.
+- Assumed plan design: Plan B coordinates as a **non-duplication** secondary (its own benefit less what the first plan paid). Plan A stays a standard secondary.
+- Hand-computed before coding, and matched exactly by the engine and the tests:
+  - Physio ₹30,000. A then B: 9,000 + (15,000 − 9,000) → Priya pays **₹15,000**. B then A: 15,000 + min(15,000, 9,000) → **₹6,000**.
+  - Surgery ₹4,50,000. A then B: 4,00,500 + max(0, 1,88,000 − 4,00,500) → Aarav pays **₹49,500**. B then A: 1,88,000 + min(2,62,000, 4,00,500) → **₹0**.
+  - Family: **₹15,000** in the NAIC order. Across all orders it ranges from ₹6,000 to ₹64,500; under IRDAI it is ₹6,000 whichever order.
+- The IRDAI numbers in PLAN §4 do not move, and a test checks that.
+
+**Why:** Under IRDAI each insurer settles on its own terms, so out-of-pocket ties across orders. Showing a regime where order does matter explains why the agent's Indian recommendation turns on cash flow, not on the total.
+
+**Human call:** which plan is non-duplication is an assumption, chosen so the comparison is visible. It is labelled as plan design, not a NAIC rule.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -391,3 +408,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How does a person stay in control?** The run pauses before anything is sent and resumes only with an answer. A no sends nothing, and an answer it can't read is asked again, at most twice, then goes to a person.
 - **What happens after the agent hands a case to a person?** The run pauses with the values in doubt and the text each was read from. The person can stop, or correct a value and continue: the correction is traced, kept over later re-reads, and the real checks run again from the step that failed.
 - **What if nobody answers until tomorrow?** The run is saved to disk at every step. `duco resume` picks it up in a new process with the same options, and the trace continues the same hash chain.
+- **When would the order of insurers change what the family pays?** When the second plan only tops up to its own benefit (non-duplication), as some US plans do. The comparator shows ₹6,000 to ₹64,500 depending on order; under IRDAI each insurer settles independently, so it is ₹6,000 either way.
