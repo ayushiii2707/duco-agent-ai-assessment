@@ -3,6 +3,7 @@
 import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -10,8 +11,10 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from duco.config import get_settings
+from duco.graph.nodes import settle
 from duco.graph.nodes import stubs as n
 from duco.graph.trace import TraceWriter
+from duco.insurers.client import InsurerClient
 from duco.schemas import AgentState, TaskPlan, TraceEventType
 
 NodeFn = Callable[[AgentState], dict[str, Any]]
@@ -23,10 +26,9 @@ NODES: dict[str, NodeFn] = {
     "verify_extraction": n.verify_extraction,
     "clinical_code": n.clinical_code,
     "verify_codes": n.verify_codes,
-    "fetch_coverage": n.fetch_coverage,
-    "plan_orderings": n.plan_orderings,
-    "adjudicate": n.adjudicate,
-    "validate_math": n.validate_math,
+    "plan_orderings": settle.plan_orderings,
+    "adjudicate": settle.adjudicate,
+    "validate_math": settle.validate_math,
     "human_review": n.human_review,
     "draft_letter": n.draft_letter,
     "critique_letter": n.critique_letter,
@@ -64,9 +66,13 @@ def _traced_router(name: str, fn: RouterFn, tracer: TraceWriter) -> Callable[[Ag
     return route
 
 
-def build_graph(tracer: TraceWriter) -> CompiledStateGraph:
+def build_graph(tracer: TraceWriter, *, insurer: InsurerClient) -> CompiledStateGraph:
     graph = StateGraph(AgentState)
-    for name, fn in NODES.items():
+    nodes: dict[str, NodeFn] = {
+        **NODES,
+        "fetch_coverage": partial(settle.fetch_coverage, insurer=insurer),
+    }
+    for name, fn in nodes.items():
         graph.add_node(name, _traced_node(name, fn, tracer))
 
     def branch(source: str, router: RouterFn, targets: dict[str, str]) -> None:
@@ -86,7 +92,11 @@ def build_graph(tracer: TraceWriter) -> CompiledStateGraph:
         n.route_after_check("clinical_code"),
         {"pass": "fetch_coverage", "retry": "clinical_code", "human_review": "human_review"},
     )
-    graph.add_edge("fetch_coverage", "plan_orderings")
+    branch(
+        "fetch_coverage",
+        n.route_after_check("fetch_coverage"),
+        {"pass": "plan_orderings", "retry": "fetch_coverage", "human_review": "human_review"},
+    )
     graph.add_edge("plan_orderings", "adjudicate")
     graph.add_edge("adjudicate", "validate_math")
     branch(
@@ -130,11 +140,17 @@ def run_case(
     task_plan: TaskPlan | None = None,
     run_id: str | None = None,
     runs_dir: Path | None = None,
+    scenario: str = "main",
+    insurer: InsurerClient | None = None,
 ) -> tuple[AgentState, Path]:
-    """Run the graph once. Returns the final state and the path of its trace.jsonl."""
+    """Run the graph once. Returns the final state and the path of its trace.jsonl.
+
+    The insurers are the in-process mock API under `scenario` unless a client is given.
+    """
     run_id = run_id or new_run_id()
     trace_path = (runs_dir or get_settings().runs_dir) / run_id / "trace.jsonl"
-    graph = build_graph(TraceWriter(run_id, trace_path))
+    insurer = insurer or InsurerClient.in_process(scenario)
+    graph = build_graph(TraceWriter(run_id, trace_path), insurer=insurer)
     initial = AgentState(run_id=run_id, user_query=user_query, task_plan=task_plan)
     final = graph.invoke(initial)
     return AgentState.model_validate(final), trace_path

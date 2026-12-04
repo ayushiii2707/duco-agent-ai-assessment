@@ -89,7 +89,7 @@ def verify_extraction(state: AgentState) -> Update:
         for case in state.cases
         if case.line_items_total_paise != case.total_paise
     ]
-    return _checked(state, "extract", issues)
+    return checked(state, "extract", issues)
 
 
 def clinical_code(state: AgentState) -> Update:
@@ -107,7 +107,7 @@ def verify_codes(state: AgentState) -> Update:
         for item in case.line_items
         if not (item.cpt and item.icd10cm)
     ]
-    return _checked(state, "clinical_code", issues)
+    return checked(state, "clinical_code", issues)
 
 
 def fetch_coverage(state: AgentState) -> Update:
@@ -160,7 +160,7 @@ def validate_math(state: AgentState) -> Update:
         for adj in strategy.adjudications
         if sum(step.paid_paise for step in adj.steps) + adj.member_oop_paise != adj.billed_paise
     ]
-    return _checked(state, "adjudicate", issues)
+    return checked(state, "adjudicate", issues)
 
 
 def human_review(state: AgentState) -> Update:
@@ -195,7 +195,7 @@ def critique_letter(state: AgentState) -> Update:
         letter.model_copy(update={"checklist_results": [ChecklistResult(item="stub", passed=True)]})
         for letter in state.letters
     ]
-    return {"letters": letters, **_checked(state, "draft_letter", [])}
+    return {"letters": letters, **checked(state, "draft_letter", [])}
 
 
 def approval_gate(state: AgentState) -> Update:
@@ -231,7 +231,7 @@ def final_answer(state: AgentState) -> Update:
     return {}
 
 
-def _checked(state: AgentState, producer: str, issues: list[ValidationIssue]) -> Update:
+def checked(state: AgentState, producer: str, issues: list[ValidationIssue]) -> Update:
     """Record a check's outcome; a failure counts one more attempt against `producer`."""
     if not issues:
         return {"validation_errors": []}
@@ -269,6 +269,9 @@ def route_after_check(retry_node: str):
     def route(state: AgentState) -> tuple[str, str]:
         if not state.validation_errors:
             return "pass", "all checks passed"
+        final = [i for i in state.validation_errors if not i.retryable]
+        if final:
+            return "human_review", f"{len(final)} issue(s) that a retry cannot fix"
         if state.retries.get(retry_node, 0) <= MAX_RETRIES:
             return "retry", f"{len(state.validation_errors)} issue(s); retrying {retry_node}"
         return "human_review", f"{retry_node} failed after {MAX_RETRIES} retries"

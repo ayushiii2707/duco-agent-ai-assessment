@@ -215,6 +215,19 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 24. Settled the case inside the agent, with the insurers answering live
+**What:**
+- The agent now asks both mock insurers for each person's eligibility, the cover already used this year and whether the hospital is in network, then lists every payer order IRDAI allows, runs every combination through the settlement engine, ranks them and checks every rule before anything moves on.
+- Every insurer call is logged, including each retry. A brief outage, a rate limit, a stale answer or a malformed reply is retried and the run carries on. An outage that outlasts the retries sends the case to a person instead of guessing.
+- A problem that trying again cannot fix now goes straight to a person. The settlement engine gives the same answer every time, so rerunning it after a failed check would only waste the retry budget.
+- The engine's four strategies match the hand-checked ones exactly: the same payer order, amounts, ranking and cover left for each claim.
+- A small engine bug turned up: a patient no policy covers crashed the order list instead of producing a clear refusal. It now gives the clear refusal, with a test.
+- The command line takes a scenario name, so each failure path can be shown on demand.
+
+**Why:** Getting coverage from the insurer, not from a file, is what makes the agent's next step depend on what the outside world says. Knowing which failures are worth retrying is what keeps retries from looping uselessly.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -232,3 +245,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How do you stop a letter inventing medical facts?** It is assembled only from checked parts, gaps stay as marked gaps for the surgeon, and a checklist tests every quote against the MRI report and flags any examination finding nobody recorded.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
 - **How do you know a spoken briefing is easy to follow and right?** Amounts are spelled out before grading, so the grade measures what is heard. English must score grade 6–8, Hindi must match the English amounts exactly, and a recording is reused only if its fingerprint matches the script.
+- **Why not retry every failed check?** Only when trying again can change the answer. A brief insurer outage can clear, so it is retried. The settlement engine gives the same answer every time, so a failed maths check goes straight to a person.
