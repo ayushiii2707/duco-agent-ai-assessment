@@ -10,7 +10,7 @@ from pathlib import Path
 from jinja2 import Environment
 from markupsafe import Markup, escape
 
-from duco.config import REPO_ROOT
+from duco.config import REPO_ROOT, get_settings
 from duco.schemas import OutputArtifact, PreAuthLetter
 
 _PAGE = """\
@@ -139,6 +139,9 @@ def write_letter(
     if not pdf:
         return letter, artifacts, notes
     pdf_path = out_dir / f"{stem}.pdf"
+    if not get_settings().letter_pdf:
+        notes.append(f"{pdf_path.name} skipped: letter PDFs are turned off (DUCO_LETTER_PDF=0)")
+        return letter, artifacts, notes
     try:
         from weasyprint import HTML  # needs Pango; imported late so HTML works without it
 

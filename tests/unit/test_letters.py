@@ -1,5 +1,6 @@
 """Pre-auth letters: drafting from validated state, the Part C checklist, review and render."""
 
+import builtins
 from datetime import date
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 from duco import llm
 from duco.compliance import regulations
 from duco.compliance.letter_checklist import CHECKS, check_letter
-from duco.config import REPO_ROOT
+from duco.config import REPO_ROOT, Settings, get_settings
 from duco.outputs.letters import render
 from duco.outputs.letters.draft import SURGEON, build_context, draft_letters, letter_text
 from duco.outputs.letters.review import REVIEWED_SECTIONS, critique_letter
@@ -252,13 +253,30 @@ def test_write_letter_html_and_optional_pdf(letters, tmp_path, monkeypatch):
             raise OSError("cannot load library 'libpango-1.0-0'")
         return real_import(name, *args, **kwargs)
 
+    monkeypatch.setattr(render, "get_settings", lambda: Settings(letter_pdf=True))
     monkeypatch.setattr(builtins, "__import__", no_pango)
     letter, artifacts, notes = render.write_letter(letters[0], tmp_path / "x")
     assert letter.pdf_path is None and len(artifacts) == 1
     assert "libpango" in notes[0]
 
 
+def test_pdf_turned_off_never_loads_weasyprint(letters, tmp_path, monkeypatch):
+    monkeypatch.setattr(render, "get_settings", lambda: Settings(letter_pdf=False))
+
+    def no_weasyprint(name, *args, **kwargs):
+        assert name != "weasyprint", "WeasyPrint must not load when letter PDFs are off"
+        return real_import(name, *args, **kwargs)
+
+    real_import = builtins.__import__
+    monkeypatch.setattr(builtins, "__import__", no_weasyprint)
+    letter, artifacts, notes = render.write_letter(letters[0], tmp_path)
+    assert letter.pdf_path is None and [a.kind for a in artifacts] == ["letter_html"]
+    assert "DUCO_LETTER_PDF=0" in notes[0]
+
+
 def test_pdf_when_weasyprint_can_load(letters, tmp_path):
+    if not get_settings().letter_pdf:
+        pytest.skip("letter PDFs are turned off on this machine (DUCO_LETTER_PDF=0)")
     try:
         import weasyprint  # noqa: F401
     except (ImportError, OSError) as exc:
