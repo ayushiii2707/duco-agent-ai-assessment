@@ -259,13 +259,14 @@ Fixtures in `tests/fixtures/` (`extracted_cases.json`, `strategies.json`) let ev
 Feature branches only; Conventional Commits; small PRs with the template filled in; merge commits; no direct pushes to `main` (enforced by `.githooks/`). See `.claude/rules/`.
 
 ## 10. Definition of done
-- [ ] `python -m duco run` on the four inputs reproduces §4 exactly, including upfront cash and remaining SI
-- [ ] Golden, invariant, contract and scenario-path tests pass in CI
-- [ ] The trace shows: a retry loop, the insurer query loop, an interrupt/resume and the optimizer's ranked decision
-- [ ] Both letters pass the Part C checklist, and no clinical fact is invented
-- [ ] The output states every assumption (§3) and cites IRDAI clauses from `duco/compliance/regulations.md`
-- [ ] Sankey and "you pay" bar are readable at a glance; audio is grade 6–8, under 90 s, EN + HI
-- [ ] README: architecture diagram, how to run, assumptions, sources
+Checked on 2026-12-04 against main (555 passed, 1 skipped; every scenario variant run end to end).
+- [x] `python -m duco run` on the four inputs reproduces §4 exactly, including upfront cash and remaining SI. *Evidence:* `duco run --replay --approve` replays the live gpt-5.5 readings recorded that day and prints ₹6,000 family, ₹79,500 upfront, ₹90,500 / ₹2,50,500 SI left; `tests/unit/test_cli.py` and `tests/golden/` assert it.
+- [x] Golden, invariant, contract and scenario-path tests pass in CI. *Evidence:* CI green on every merged PR; `tests/scenarios/test_variants.py` checks each of the seven variants takes its own route or settles differently.
+- [x] The trace shows: a retry loop, the insurer query loop, an interrupt/resume and the optimizer's ranked decision. *Evidence:* main has the query loop, the approval interrupt/resume and the ranked decision; `insurer_503` adds a retry that recovers; `blurred_invoice` retries twice, then pauses at human review and resumes with a correction. Every chain verifies.
+- [x] Both letters pass the Part C checklist, and no clinical fact is invented. *Evidence:* 14 of 14 checklist items pass for each letter in the main run; quotes are checked against the MRI text, and missing exam findings stay `[to be completed by treating surgeon]`.
+- [x] The output states every assumption (§3) and cites IRDAI clauses from `duco/compliance/regulations.md`. *Evidence:* the recommendation's assumptions list and the letters' citations; `tests/unit/test_regulations.py` guards against repealed or foreign citations.
+- [x] Sankey and "you pay" bar are readable at a glance; audio is grade 6–8, under 90 s, EN + HI. *Evidence:* ₹ amounts sit in the chart labels (`tests/unit/test_outputs.py`); English script FK 6.2, SMOG 7.2; briefings 80 s (EN) and 86 s (HI).
+- [x] README: architecture diagram, how to run, assumptions, sources. *Evidence:* README.md (PR #45).
 
 ---
 
