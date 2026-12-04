@@ -145,13 +145,14 @@ def eligibility_response(
     request: fhir.CoverageEligibilityRequest,
     *,
     stale: bool,
+    lapsed: bool = False,
 ) -> fhir.CoverageEligibilityResponse:
     person = m.ref_id(request.patient, "Patient")
     now = backend.clock()
     when = request.serviced_date or now.date()
     member = schedule.membership_for(person)
     in_year = schedule.policy_year_start <= when <= schedule.policy_year_end
-    inforce = member is not None and in_year
+    inforce = member is not None and in_year and not lapsed
     acc = (backend.snapshot if stale else backend.accumulators)[schedule.policy_id]
 
     items: list[fhir.EligibilityItem] = []
@@ -533,7 +534,8 @@ def create_app(
         if early:
             return early
         stale = rule is not None and rule.kind == FaultKind.STALE_ACCUMULATORS
-        response = eligibility_response(backend, schedule, request, stale=stale)
+        lapsed = rule is not None and rule.kind == FaultKind.NOT_IN_FORCE
+        response = eligibility_response(backend, schedule, request, stale=stale, lapsed=lapsed)
         return _fhir(_drop(response.to_json(), "insurance", rule))
 
     @app.get("/fhir/{policy_id}/Organization/{provider_id}/$network-status")
