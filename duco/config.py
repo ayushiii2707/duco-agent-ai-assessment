@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     llm_cache_dir: Path = REPO_ROOT / ".llm_cache"
     runs_dir: Path = REPO_ROOT / "runs"
     inputs_dir: Path = REPO_ROOT / "inputs"
+    letter_pdf: bool = True
+    """False skips WeasyPrint entirely: on some machines loading its system libraries crashes
+    the interpreter, which no exception handler can catch. Letters are still written as HTML."""
 
 
 @lru_cache
