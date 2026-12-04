@@ -105,6 +105,8 @@ def test_figures_carry_amounts_in_text(state):
     notes = [a.text for a in bar.layout.annotations]
     assert any("₹49,500 now → ₹0 after" in n for n in notes)
     assert {t.name for t in bar.data} == {"Yours in the end", "Paid now, comes back later"}
+    # Row names such as "Priya Sen · outpatient bill" need room left of the bars.
+    assert bar.layout.yaxis.automargin is True
 
 
 def test_breakdown_page_marks_the_recommendation_and_escapes_text(state):
