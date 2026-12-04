@@ -651,6 +651,26 @@ class ApprovalDecision(Contract):
     note: str = ""
 
 
+class ReviewAction(StrEnum):
+    STOP = "stop"
+    """A person takes the case over; the agent settles and sends nothing more."""
+    CONTINUE = "continue"
+    """Apply the corrections and go back to the step that escalated."""
+
+
+Corrections = dict[str, dict[str, str | int]]
+"""doc_id → {field name or "stated_total_paise": value}: values a person read off the document."""
+
+
+class ReviewAnswer(Contract):
+    """A person's answer at human review, given when the graph is resumed."""
+
+    action: ReviewAction
+    corrections: Corrections = Field(default_factory=dict)
+    reviewer: str = ""
+    note: str = ""
+
+
 # ---------------------------------------------------------------------------
 # Agent state
 # ---------------------------------------------------------------------------
@@ -730,6 +750,12 @@ class AgentState(Contract):
     outputs: list[OutputArtifact] = Field(default_factory=list)
     validation_errors: list[ValidationIssue] = Field(default_factory=list)
     """Issues from the most recent verify step; empty means it passed."""
+    failed_step: str | None = None
+    """The producer whose check failed last; a person at human review sends the run back to it."""
+    review: ReviewAnswer | None = None
+    """The last answer at human review; None while unanswered or unreadable."""
+    corrections: Corrections = Field(default_factory=dict)
+    """Every value a person has confirmed, re-applied over any later re-read of the document."""
     retries: Annotated[dict[str, int], _merge_counts] = Field(default_factory=dict)
     """Retry count per loop, e.g. {"extract": 1}."""
     trace: Annotated[list[TraceEvent], operator.add] = Field(default_factory=list)
