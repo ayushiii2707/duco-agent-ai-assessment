@@ -1,4 +1,4 @@
-"""Command line: `python -m duco run`."""
+"""Command line: `python -m duco run` and `python -m duco resume <run_id>`."""
 
 import argparse
 import json
@@ -6,9 +6,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from duco import scenarios
-from duco.graph import replay
-from duco.graph.build import MAX_ANSWERS, approve_all, start_run
+from duco import runs, scenarios
+from duco.graph.build import MAX_ANSWERS, Run, approve_all
 from duco.insurers.faults import SCENARIOS
 from duco.outputs.breakdown import render_summary
 
@@ -44,37 +43,68 @@ def main(argv: list[str] | None = None) -> int:
         help="a scenario variant from scenarios/ (replayed, offline): changed inputs, insurer "
         "behaviour or query",
     )
+    resume = commands.add_parser("resume", help="answer a paused run and carry it on")
+    resume.add_argument("run_id")
+    resume.add_argument("--runs-dir", type=Path, help="where runs/<id>/ was written")
+    answer = resume.add_mutually_exclusive_group()
+    answer.add_argument("--approve", action="store_true", help="approve the filing plan")
+    answer.add_argument(
+        "--answer",
+        type=json.loads,
+        help='the answer as JSON, e.g. \'{"action": "stop"}\' at human review',
+    )
     args = parser.parse_args(argv)
 
-    options = {"scenario": args.scenario}
-    if args.replay:
-        options |= {"services": replay.services(), "reviewer": None}
-    if args.variant:
-        options |= scenarios.run_kwargs(scenarios.load(args.variant))
-    run = start_run(
-        user_query=args.query,
-        run_id=args.run_id,
-        runs_dir=args.runs_dir,
-        png=not args.no_png,
-        **options,
-    )
+    if args.command == "resume":
+        try:
+            run = runs.resume(args.run_id, runs_dir=args.runs_dir)
+        except FileNotFoundError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        if not run.pending:
+            print(f"Run {args.run_id} has finished; there is nothing to answer.")
+            return 0
+        if args.answer is not None:
+            run.resume(args.answer)
+    else:
+        options = runs.RunOptions(
+            query=args.query,
+            scenario=args.scenario,
+            variant=args.variant,
+            replay=args.replay,
+            png=not args.no_png,
+        )
+        run = runs.start(options, run_id=args.run_id, runs_dir=args.runs_dir)
+    return _drive(run, auto=args.approve)
+
+
+def _drive(run: Run, *, auto: bool) -> int:
+    """Answer what can be answered here, then print where the run got to."""
     for _ in range(MAX_ANSWERS):
         if not run.pending:
             break
-        answer = _answer(run.pending[0], auto=args.approve)
+        answer = _answer(run.pending[0], auto=auto)
         if answer is None:
             break
         run.resume(answer)
     print(render_summary(run.state))
+    run_id = run.config["configurable"]["thread_id"]
     if run.pending:
         _show(run.pending[0])
         if run.pending[0].get("kind") == "human_review":
             print(
-                "\nWaiting for a person: nothing was settled or sent. "
-                "Run again at a terminal to answer."
+                "\nWaiting for a person: nothing was settled or sent. Answer with\n"
+                f'  python -m duco resume {run_id} --answer \'{{"action": "stop"}}\'\n'
+                "or continue with corrections, e.g.\n"
+                f"  python -m duco resume {run_id} --answer "
+                '\'{"action": "continue", "corrections": '
+                '{"<doc_id>": {"stated_total_paise": 3000000}}}\''
             )
         else:
-            print("\nWaiting for approval: nothing was sent. Run again with --approve to send.")
+            print(
+                "\nWaiting for approval: nothing was sent. To send:\n"
+                f"  python -m duco resume {run_id} --approve"
+            )
     trace_path = run.trace_path
     print(f"\nTrace: {trace_path} ({len(trace_path.read_text().splitlines())} events)")
     return 0

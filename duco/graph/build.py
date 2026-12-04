@@ -1,6 +1,7 @@
 """Wires the StateGraph (PLAN §5.1). Every node and routing decision is written to the trace."""
 
 import secrets
+import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -12,6 +13,7 @@ from typing import Any
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.errors import GraphInterrupt
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -226,8 +228,19 @@ def state_types() -> list[tuple[str, str]]:
     ]
 
 
+def _serde() -> JsonPlusSerializer:
+    return JsonPlusSerializer(allowed_msgpack_modules=state_types())
+
+
 def new_checkpointer() -> InMemorySaver:
-    return InMemorySaver(serde=JsonPlusSerializer(allowed_msgpack_modules=state_types()))
+    return InMemorySaver(serde=_serde())
+
+
+def durable_checkpointer(path: Path) -> SqliteSaver:
+    """Checkpoints on disk, so a paused run can be resumed by another process."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # LangGraph may call the saver from worker threads; SqliteSaver serialises with a lock.
+    return SqliteSaver(sqlite3.connect(path, check_same_thread=False), serde=_serde())
 
 
 def new_run_id() -> str:
@@ -266,6 +279,36 @@ class Run:
         self.result = self.graph.invoke(Command(resume=answer), self.config)
 
 
+def _open_run(
+    *,
+    run_id: str,
+    runs_dir: Path | None,
+    scenario: str,
+    insurer: InsurerClient | None,
+    png: bool,
+    services: Services | None,
+    reviewer: Structured | None,
+    inputs_dir: Path | None,
+    checkpointer: BaseCheckpointSaver | None,
+) -> Run:
+    run_dir = (runs_dir or get_settings().runs_dir) / run_id
+    trace_path = run_dir / "trace.jsonl"
+    graph = build_graph(
+        TraceWriter(run_id, trace_path),
+        insurer=insurer or InsurerClient.in_process(scenario),
+        out_dir=run_dir / "outputs",
+        png=png,
+        reviewer=reviewer,
+        services=services,
+        inputs_dir=inputs_dir,
+        checkpointer=checkpointer or durable_checkpointer(run_dir / CHECKPOINTS),
+    )
+    return Run(graph, {"configurable": {"thread_id": run_id}}, trace_path)
+
+
+CHECKPOINTS = "checkpoints.sqlite"
+
+
 def start_run(
     *,
     user_query: str = "",
@@ -278,30 +321,64 @@ def start_run(
     services: Services | None = None,
     reviewer: Structured | None = llm.structured,
     inputs_dir: Path | None = None,
+    checkpointer: BaseCheckpointSaver | None = None,
 ) -> Run:
     """Run the graph until it finishes or pauses for a person; see `Run.resume`.
 
     The insurers are the in-process mock API under `scenario` unless a client is given.
     Output files go to runs/<id>/outputs; `png=False` skips the slow chart images.
     `reviewer=None` skips the LLM clinical review of letters; the Part C checklist still runs.
+    Checkpoints go to runs/<id>/checkpoints.sqlite unless a checkpointer is given, so
+    `reopen_run` can pick a paused run up again in another process.
     """
     run_id = run_id or new_run_id()
-    run_dir = (runs_dir or get_settings().runs_dir) / run_id
-    trace_path = run_dir / "trace.jsonl"
-    insurer = insurer or InsurerClient.in_process(scenario)
-    graph = build_graph(
-        TraceWriter(run_id, trace_path),
+    run = _open_run(
+        run_id=run_id,
+        runs_dir=runs_dir,
+        scenario=scenario,
         insurer=insurer,
-        out_dir=run_dir / "outputs",
         png=png,
-        reviewer=reviewer,
         services=services,
+        reviewer=reviewer,
         inputs_dir=inputs_dir,
-        checkpointer=new_checkpointer(),
+        checkpointer=checkpointer,
     )
-    run = Run(graph, {"configurable": {"thread_id": run_id}}, trace_path)
     initial = AgentState(run_id=run_id, user_query=user_query, task_plan=task_plan)
-    run.result = graph.invoke(initial, run.config)
+    run.result = run.graph.invoke(initial, run.config)
+    return run
+
+
+def reopen_run(
+    run_id: str,
+    *,
+    runs_dir: Path | None = None,
+    scenario: str = "main",
+    insurer: InsurerClient | None = None,
+    png: bool = True,
+    services: Services | None = None,
+    reviewer: Structured | None = llm.structured,
+    inputs_dir: Path | None = None,
+) -> Run:
+    """A run started earlier, rebuilt from its checkpoints with the services it ran with.
+
+    The mock insurers live in this process, so they start afresh. That is safe at both
+    pauses the graph has before filing: nothing reaches an insurer until approval.
+    """
+    run_dir = (runs_dir or get_settings().runs_dir) / run_id
+    if not (run_dir / CHECKPOINTS).exists():
+        raise FileNotFoundError(f"no checkpoints for run {run_id!r} in {run_dir}")
+    run = _open_run(
+        run_id=run_id,
+        runs_dir=runs_dir,
+        scenario=scenario,
+        insurer=insurer,
+        png=png,
+        services=services,
+        reviewer=reviewer,
+        inputs_dir=inputs_dir,
+        checkpointer=None,
+    )
+    run.result = {"__interrupt__": list(run.graph.get_state(run.config).interrupts)}
     return run
 
 
