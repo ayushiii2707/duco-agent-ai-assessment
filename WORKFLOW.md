@@ -302,6 +302,23 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 30. Asked a person before anything reaches an insurer, then filed in date order
+**What:**
+- **The agent pauses for approval.** Before anything is sent, the run stops and shows the whole filing plan: which claim goes to which insurer, in what order, the amount the engine expects each to pay, and any letter check still open.
+  - The run resumes with the person's answer. An answer it can't read is asked again, at most twice, then goes to a person. If the person says no, nothing is sent and the outputs are still delivered.
+  - At the command line it asks yes or no. `--approve` answers yes; without a terminal or `--approve`, it waits with nothing sent.
+- **Claims are filed in date-of-service order, first insurer before second.** Priya's physio claim goes to both insurers before Aarav's surgery pre-auth.
+  - Every insurer answer is compared, field by field, with the engine's figures. A difference stops filing and goes to a person, because the same terms on the same history can't give another answer on a retry.
+  - The second insurer is told what the first actually paid.
+- **Insurer queries are answered.** Insurer2 asks for the MRI before registering the intimation. The agent replies with the report and then files the rest of the plan. A request for a document the run doesn't have goes to a person.
+- **Result on the main case:** physio ₹9,000 from Plan A and ₹15,000 from Plan B; surgery ₹4,00,500 cashless from Plan A and ₹49,500 from Plan B after the MRI query. Every figure matches the engine.
+
+**Why:** Sending a claim is hard to take back, so a person decides. The order matters for the money too: if the surgery pre-auth went first, Plan A would approve ₹3,96,000, because it doesn't yet know the physio claim met ₹5,000 of the family deductible. A test shows the agent catches that gap and stops.
+
+**Human call:** File in date order, physio claim first, so every insurer figure matches the engine, rather than sending only the surgery pre-auths and explaining a ₹4,500 gap.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -325,3 +342,5 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How do you know merged work was reviewed?** Every pull request has a review pinned to the commit it checked, saying what was run and what was found. Reviews written after merging say so, and anything they find is logged as a follow-up.
 - **Why did a correct value only score 0.6?** The second reading had never been asked for that line, so nothing independent backed the value up. Every field the first reading reads now has its line asked for by the second, and a test keeps the two lists in step.
 - **Does a retry redo the whole run?** No. Each failed check names its document or claim, so only that document is read again, or only that claim is coded again, with the check's hint added. Everything that passed is kept.
+- **Why does the order you file claims in change what an insurer pays?** The deductible is shared by the family. An insurer only counts what an earlier claim met once that claim reaches it. Filing the physio claim first lets Plan A approve the surgery at ₹4,00,500; sending the pre-auth first gets ₹3,96,000.
+- **How does a person stay in control?** The run pauses before anything is sent and resumes only with an answer. A no sends nothing, and an answer it can't read is asked again, at most twice, then goes to a person.

@@ -61,6 +61,15 @@ def render_summary(state: AgentState) -> str:
     if state.letters:
         lines += ["", "Pre-auth letters:"]
         lines += [f"  - {x.policy_id} / {x.claim_id}: {x.status}" for x in state.letters]
+    if state.submissions:
+        lines += ["", "Filing with the insurers (date order):"]
+        for s in state.submissions:
+            got = f", insurer {format_inr(s.insurer_paid_paise)}" if s.insurer_paid_paise else ""
+            ref = f", ref {s.reference}" if s.reference else ""
+            lines.append(
+                f"  - {s.claim_id} → {s.policy_id} ({s.use}, {s.position} payer): {s.status}; "
+                f"engine {format_inr(s.expected_paid_paise)}{got}{ref}"
+            )
     if state.validation_errors:
         lines += ["", "Needs human review:"]
         lines += [f"  - {issue.message}" for issue in state.validation_errors]

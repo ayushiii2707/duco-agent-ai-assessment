@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from duco.config import REPO_ROOT
-from duco.graph.build import run_case
+from duco.graph.build import approve_all, run_case
 from duco.graph.nodes import deliver, stubs
 from duco.graph.trace import read_trace
 from duco.schemas import Intent, LetterReview, TaskPlan, TraceEventType
@@ -19,7 +19,12 @@ def _file(path: str) -> Path:
 
 @pytest.fixture(scope="module")
 def full_run(tmp_path_factory):
-    return run_case(run_id="deliver", runs_dir=tmp_path_factory.mktemp("runs"), png=False)
+    return run_case(
+        run_id="deliver",
+        runs_dir=tmp_path_factory.mktemp("runs"),
+        png=False,
+        approver=approve_all,
+    )
 
 
 def test_every_requested_output_is_written(full_run):

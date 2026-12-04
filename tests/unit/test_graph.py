@@ -2,7 +2,7 @@
 
 import pytest
 
-from duco.graph.build import run_case
+from duco.graph.build import approve_all, run_case
 from duco.graph.nodes import read, stubs
 from duco.graph.trace import read_trace, verify_chain
 from duco.insurers import load_plan_schedules, load_providers
@@ -28,7 +28,10 @@ FULL_PATH = [
     "needs_preauth",
     "draft_letter",
     "critique_letter",
-    "approval_gate",
+    "approval_gate",  # pauses for a person
+    "approval_gate",  # runs again on resume
+    "submit_preauth",
+    "handle_query",  # Insurer2 asks for the MRI before registering the intimation
     "submit_preauth",
     "render_outputs",
     "final_answer",
@@ -41,7 +44,12 @@ def _path(trace_path):
 
 @pytest.fixture(scope="module")
 def full_run(tmp_path_factory):
-    return run_case(run_id="test-full", runs_dir=tmp_path_factory.mktemp("runs"), png=False)
+    return run_case(
+        run_id="test-full",
+        runs_dir=tmp_path_factory.mktemp("runs"),
+        png=False,
+        approver=approve_all,
+    )
 
 
 def test_full_case_visits_every_stage(full_run):
@@ -50,7 +58,7 @@ def test_full_case_visits_every_stage(full_run):
     assert len(state.strategies) == 4
     assert state.recommendation is not None
     assert {letter.policy_id for letter in state.letters} == {"PLAN-A", "PLAN-B"}
-    assert all(letter.status is LetterStatus.SUBMITTED for letter in state.letters)
+    assert all(letter.status is LetterStatus.ACCEPTED for letter in state.letters)
 
 
 def test_trace_file_is_chained_and_mirrors_node_events(full_run):
