@@ -3,10 +3,10 @@
 import pytest
 
 from duco.cob.settlement import run_strategy
+from duco.graph import replay
 from duco.insurers import load_plan_schedules, load_providers
 from duco.perception.assemble import assemble, display_name, person_id
 from duco.schemas import CareSetting, DocumentExtraction, Extracted, Severity
-from tests.conftest import load_fixture
 from tests.unit.test_engine_matches_fixtures import _numbers
 
 SCHEDULES = load_plan_schedules()
@@ -14,7 +14,7 @@ PROVIDERS = load_providers()
 
 
 def live() -> dict[str, DocumentExtraction]:
-    data = load_fixture("live_readings.json")["extractions"]
+    data = replay.recorded("live_readings.json")["extractions"]
     return {e["doc_id"]: DocumentExtraction.model_validate(e) for e in data}
 
 

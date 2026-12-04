@@ -2,6 +2,7 @@
 
 from duco import llm
 from duco.config import get_settings
+from duco.graph import replay
 from duco.graph.build import run_case
 from duco.graph.nodes import read
 from duco.graph.trace import read_trace
@@ -15,7 +16,6 @@ from duco.schemas import (
     TaskPlan,
     TraceEventType,
 )
-from tests import replay
 
 
 def _path(trace_path):

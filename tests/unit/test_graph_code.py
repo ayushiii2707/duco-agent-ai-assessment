@@ -1,13 +1,13 @@
 """The real coding nodes: evidence from the claim's documents, targeted re-codes, review flags."""
 
 from duco import llm
+from duco.graph import replay
 from duco.graph.build import run_case
 from duco.graph.nodes import code
 from duco.graph.trace import read_trace
 from duco.insurers import load_plan_schedules, load_providers
 from duco.perception.assemble import assemble
 from duco.schemas import CodingDecision, TraceEventType
-from tests import replay
 
 
 def _path(trace_path):
