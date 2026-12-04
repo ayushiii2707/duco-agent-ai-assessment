@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from duco.config import REPO_ROOT
-from duco.graph.nodes.stubs import checked
+from duco.graph.nodes.routing import checked
 from duco.graph.trace import note
 from duco.outputs import render
 from duco.outputs.audio import LANGUAGES, Synthesise, edge_synthesise, write_briefing

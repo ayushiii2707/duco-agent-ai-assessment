@@ -6,7 +6,7 @@ import pytest
 
 from duco.config import REPO_ROOT
 from duco.graph.build import approve_all, run_case
-from duco.graph.nodes import deliver, stubs
+from duco.graph.nodes import deliver, routing
 from duco.graph.trace import read_trace
 from duco.schemas import Intent, LetterReview, TaskPlan, TraceEventType
 from tests.unit.letter_state import letter_state
@@ -100,7 +100,7 @@ def test_a_failed_checklist_goes_to_a_person_not_round_the_loop():
     assert {"injury_documented", "mri_findings_verbatim"} <= checks
     assert all(not i.retryable for i in update["validation_errors"])
     after = drafted.model_copy(update={"validation_errors": update["validation_errors"]})
-    assert stubs.route_after_critique(after)[0] == "human_review"
+    assert routing.route_after_critique(after)[0] == "human_review"
 
 
 def test_only_the_asked_outputs_are_written(tmp_path):

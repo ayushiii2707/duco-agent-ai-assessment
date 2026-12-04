@@ -15,7 +15,7 @@ from typing import Any
 from langgraph.types import interrupt
 
 from duco.cob.money import format_inr
-from duco.graph.nodes.stubs import MAX_RETRIES
+from duco.graph.nodes.routing import MAX_RETRIES
 from duco.graph.trace import note
 from duco.schemas import (
     AgentState,

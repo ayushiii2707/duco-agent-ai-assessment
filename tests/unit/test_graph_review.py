@@ -5,7 +5,7 @@ import pytest
 from duco import scenarios
 from duco.graph.build import approve_all, start_run
 from duco.graph.nodes import review
-from duco.graph.nodes.stubs import MAX_RETRIES
+from duco.graph.nodes.routing import MAX_RETRIES
 from duco.graph.replay import reading
 from duco.graph.trace import read_trace, verify_chain
 from duco.schemas import AgentState, TraceEventType

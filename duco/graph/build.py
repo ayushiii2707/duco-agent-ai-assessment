@@ -25,7 +25,7 @@ from duco.clinical.coder import Chooser, llm_chooser
 from duco.cob.settlement import IRDAI, Rules
 from duco.config import get_settings
 from duco.graph.nodes import code, deliver, read, review, settle, submit
-from duco.graph.nodes import stubs as n
+from duco.graph.nodes import routing as n
 from duco.graph.trace import TraceWriter
 from duco.insurers import load_providers
 from duco.insurers.client import InsurerClient
