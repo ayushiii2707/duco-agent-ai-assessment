@@ -298,6 +298,10 @@ tests/              unit/, golden/, scenarios/, fixtures/
 docs/               PLAN.md, adr/
 ```
 
+## Versions and releases
+
+Releases follow [Semantic Versioning](https://semver.org/). Each one is an annotated `vX.Y.Z` tag on a merge commit on `main`, with its changes in [CHANGELOG.md](CHANGELOG.md). `uv run python -m duco --version` prints the installed version, and a test keeps it equal to `pyproject.toml`. Branches are deleted once merged: the merge commits keep their history, and a branch whose tip never reached `main` is kept as an `archive/<branch>` tag first. The pre-push hook accepts only those two tag shapes.
+
 ## Decision records
 
 - [ADR-0001: One LangGraph StateGraph with tool nodes, not a multi-agent supervisor](docs/adr/0001-single-stategraph-agent.md)

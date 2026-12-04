@@ -404,6 +404,18 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 38. Audited the whole project and released 1.0.0
+**What:**
+- Audited main end to end: lint, format, the lockfile and all tests; every scenario variant and a resume from a new process run as the README describes; each graph edge checked against the routing rules; every LLM call goes through the gateway with a schema; no keys or local-only files anywhere in the history; the Streamlit app checked in a browser.
+- Found and fixed two problems: the you-pay chart cut off its row names, and the pre-push hook rejected every tag because it read tags as branches.
+- Released 1.0.0: the version in `pyproject.toml`, `duco --version`, a CHANGELOG, and a `v1.0.0` tag on the merge commit. Stale branches are deleted; the two whose tips never reached `main` are kept as `archive/` tags.
+
+**Why:** A release tag should name one tested state of `main`, and the version a user sees should match it. Merged branches add noise without adding history, because the merge commits already keep it.
+
+**Human call:** Delete the stale branches and tag the release as 1.0.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -433,3 +445,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **What if nobody answers until tomorrow?** The run is saved to disk at every step. `duco resume` picks it up in a new process with the same options, and the trace continues the same hash chain.
 - **When would the order of insurers change what the family pays?** When the second plan only tops up to its own benefit (non-duplication), as some US plans do. The comparator shows ₹6,000 to ₹64,500 depending on order; under IRDAI each insurer settles independently, so it is ₹6,000 either way.
 - **How does a person use the agent without a terminal?** A Streamlit page runs it in a background thread, shows the trace live, and asks at the same two pauses (approval, review) the command line does, then resumes the saved run.
+- **How do you version it?** Semantic versioning: a `vX.Y.Z` tag on a merge commit on main, a CHANGELOG entry, and a test that keeps `duco --version` equal to `pyproject.toml`. Merged branches are deleted; their history lives in the merge commits.
