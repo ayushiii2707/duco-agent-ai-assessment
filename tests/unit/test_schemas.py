@@ -21,6 +21,8 @@ from duco.schemas import (
     PolicySchedule,
     Position,
     Provider,
+    ReviewAction,
+    ReviewAnswer,
     SubmissionStatus,
     TaskPlan,
 )
@@ -141,3 +143,16 @@ def test_an_approval_must_say_yes_or_no():
     assert ApprovalDecision.model_validate({"approved": True}).approver == ""
     with pytest.raises(ValidationError):
         ApprovalDecision.model_validate({"approve": "yes"})
+
+
+def test_a_review_answer_names_its_action_and_keeps_typed_corrections():
+    answer = ReviewAnswer.model_validate(
+        {"action": "continue", "corrections": {"pt_invoice": {"stated_total_paise": 3000000}}}
+    )
+    assert answer.action is ReviewAction.CONTINUE
+    assert answer.corrections["pt_invoice"]["stated_total_paise"] == 3000000
+    assert ReviewAnswer.model_validate({"action": "stop"}).corrections == {}
+    with pytest.raises(ValidationError):
+        ReviewAnswer.model_validate({"action": "approve"})
+    with pytest.raises(ValidationError):
+        ReviewAnswer.model_validate({"approved": True})
