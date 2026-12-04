@@ -287,6 +287,21 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 29. Built the claims from what the readers actually read
+**What:**
+- **Claims are now assembled from the readings, not from hand-made cases.** Plain code turns each verified bill into a claim: amounts into paise, dates, the patient's policy id and the provider's id from a small mock registry. Nothing is guessed.
+  - An amount, date or total that can't be parsed is an error, so that document is read again with a hint.
+  - A patient on no policy, an unknown provider, an MRI of the other knee or a scan dated after the admission goes to a person.
+- **The agent now reads and codes for real.** The stubs are gone: the voice note sets the task plan, each bill and the MRI are read, the claims are assembled, and each claim is coded.
+  - A retry re-reads only the documents that failed, and re-codes only the claims that failed, with the check's hint in the prompt.
+  - A reader or coder that can't be reached sends that document or claim to a person instead of failing the run.
+- **Tests replay recorded live readings,** so the readings assembled in tests are the ones the live models really returned, and they settle to the same numbers as PLAN §4.
+- **The full run now starts from the four input files.** Replaying the recorded live replies, it gives the PLAN §4 result: ₹6,000 family share, ₹79,500 paid upfront, Plan A ₹4,00,500 cashless and Plan B ₹49,500 for the surgery.
+
+**Why:** The end-to-end numbers only mean something if they come from the documents. Hand-made cases would hide a misread.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -309,3 +324,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **What happens if you have to change AI provider?** Only the gateway changes. Every reply is checked against the documents and code tables in code, so the checks, the routing and the tests stay the same. The MRI's quotes are verified against the PDF text by code rather than trusted from the API.
 - **How do you know merged work was reviewed?** Every pull request has a review pinned to the commit it checked, saying what was run and what was found. Reviews written after merging say so, and anything they find is logged as a follow-up.
 - **Why did a correct value only score 0.6?** The second reading had never been asked for that line, so nothing independent backed the value up. Every field the first reading reads now has its line asked for by the second, and a test keeps the two lists in step.
+- **Does a retry redo the whole run?** No. Each failed check names its document or claim, so only that document is read again, or only that claim is coded again, with the check's hint added. Everything that passed is kept.
