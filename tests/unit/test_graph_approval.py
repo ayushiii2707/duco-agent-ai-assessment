@@ -3,7 +3,7 @@
 import pytest
 from pydantic import BaseModel
 
-from duco.graph.build import approve_all, new_checkpointer, run_case, start_run
+from duco.graph.build import approve_all, hand_over, new_checkpointer, run_case, start_run
 from duco.graph.nodes import submit
 from duco.graph.nodes.stubs import MAX_RETRIES
 from duco.graph.trace import read_trace, verify_chain
@@ -100,6 +100,9 @@ def test_an_unreadable_answer_is_asked_again_then_goes_to_a_person(paused):
     assert run.state.retries["approval_gate"] == 1
     for _ in range(MAX_RETRIES):
         run.resume({"approve": True})
+    [review] = run.pending
+    assert review["kind"] == "human_review" and review["escalated_from"] == "approval_gate"
+    run.resume(hand_over(review))
     assert run.pending == []
     nodes = [e.node for e in read_trace(run.trace_path) if e.event is TraceEventType.NODE_ENTER]
     # Each ask enters the gate twice: once to pause, once on resume.

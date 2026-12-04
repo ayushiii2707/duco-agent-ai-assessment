@@ -339,6 +339,18 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 33. Let a person take over or correct a misread value, then carry on
+**What:**
+- Human review is now a real pause, like the approval gate. The person sees the failed checks, the values in doubt with the printed text each was read from, and the bill's line items.
+- They answer **stop** (they handle the case; nothing more is settled or sent) or **continue**, optionally with corrected values. A correction is marked as confirmed by a person, recorded in the trace with the old and new value, and kept in the state so a later re-read cannot undo it.
+- The run goes back to the step that escalated, with that step's retries reset. A corrected reading is checked again rather than read again.
+- On the blurred invoice, correcting the total from ₹3,000 to ₹30,000 settles to the main-case numbers: the family pays ₹6,000.
+- An answer it can't use is asked again, at most twice, then the case stays with the person. `--approve` never answers human review.
+
+**Why:** Stopping at "a human would look at this" leaves the work unfinished. Letting the person fix exactly what was misread, then rerunning the real checks, keeps them in control without redoing the case by hand.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -364,3 +376,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **Does a retry redo the whole run?** No. Each failed check names its document or claim, so only that document is read again, or only that claim is coded again, with the check's hint added. Everything that passed is kept.
 - **Why does the order you file claims in change what an insurer pays?** The deductible is shared by the family. An insurer only counts what an earlier claim met once that claim reaches it. Filing the physio claim first lets Plan A approve the surgery at ₹4,00,500; sending the pre-auth first gets ₹3,96,000.
 - **How does a person stay in control?** The run pauses before anything is sent and resumes only with an answer. A no sends nothing, and an answer it can't read is asked again, at most twice, then goes to a person.
+- **What happens after the agent hands a case to a person?** The run pauses with the values in doubt and the text each was read from. The person can stop, or correct a value and continue: the correction is traced, kept over later re-reads, and the real checks run again from the step that failed.

@@ -1,4 +1,4 @@
-from duco.__main__ import main
+from duco.__main__ import _review_answer, main
 from duco.graph.build import Services
 
 
@@ -68,3 +68,20 @@ def test_cli_runs_a_scenario_variant(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "Family out-of-pocket: ₹70,500" in out and "under every ordering" not in out
     assert "PLAN-B is not in force" in (tmp_path / "v" / "trace.jsonl").read_text()
+
+
+def test_cli_leaves_human_review_paused_without_a_terminal(tmp_path, capsys):
+    args = ["run", "--runs-dir", str(tmp_path), "--no-png", "--variant", "blurred_invoice"]
+    # --approve answers the approval gate only, never human review.
+    assert main([*args, "--approve"]) == 0
+    out = capsys.readouterr().out
+    assert 'stated_total_paise = ₹3,000  (read from: "₹30,000"' in out
+    assert "Waiting for a person: nothing was settled or sent." in out
+
+
+def test_review_shorthands_and_json_answers():
+    assert _review_answer("Stop")["action"] == "stop"
+    answer = _review_answer('{"action": "continue", "corrections": {"pt_invoice": {"x": "y"}}}')
+    assert answer["corrections"] == {"pt_invoice": {"x": "y"}}
+    assert answer["reviewer"] == "person at the command line"
+    assert _review_answer("not sure") == "not sure"  # the node asks again

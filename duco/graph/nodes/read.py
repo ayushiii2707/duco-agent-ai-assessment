@@ -15,6 +15,7 @@ from typing import Any
 
 from duco import llm
 from duco.config import REPO_ROOT
+from duco.graph.nodes.review import keep_confirmed
 from duco.graph.nodes.stubs import checked
 from duco.graph.trace import note
 from duco.perception.assemble import assemble
@@ -158,9 +159,10 @@ def extract(state: AgentState, *, readers: Readers) -> Update:
                 )
             )
             continue
-        extractions[doc.doc_id] = result.extraction
+        extraction, kept = keep_confirmed(result.extraction, state.corrections)
+        extractions[doc.doc_id] = extraction
         issues += result.issues
-        events += result.trace
+        events += result.trace + kept
     return {"extractions": extractions, "validation_errors": issues, "trace": events}
 
 

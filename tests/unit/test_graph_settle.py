@@ -2,7 +2,7 @@
 
 import pytest
 
-from duco.graph.build import run_case
+from duco.graph.build import hand_over, run_case
 from duco.graph.nodes import settle, stubs
 from duco.graph.trace import read_trace
 from duco.schemas import AgentState, Person, TraceEventType, ValidationIssue
@@ -80,10 +80,15 @@ def test_a_transient_insurer_fault_is_retried_and_the_run_goes_on(scenario, tmp_
 
 def test_an_insurer_outage_goes_to_human_review(tmp_path):
     state, trace_path = run_case(
-        run_id="outage", runs_dir=tmp_path, scenario="insurer_outage", png=False
+        run_id="outage",
+        runs_dir=tmp_path,
+        scenario="insurer_outage",
+        png=False,
+        reviewer_answer=hand_over,
     )
     path = _path(trace_path)
-    assert path[-3:] == ["fetch_coverage", "human_review", "final_answer"]
+    # human_review is entered twice: once to pause, once on resume.
+    assert path[-4:] == ["fetch_coverage", "human_review", "human_review", "final_answer"]
     assert "plan_orderings" not in path
     [issue] = state.validation_errors
     assert issue.check == "insurer_unavailable" and not issue.retryable

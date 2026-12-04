@@ -1,6 +1,7 @@
 """Command line: `python -m duco run`."""
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -67,24 +68,59 @@ def main(argv: list[str] | None = None) -> int:
     print(render_summary(run.state))
     if run.pending:
         _show(run.pending[0])
-        print("\nWaiting for approval: nothing was sent. Run again with --approve to send.")
+        if run.pending[0].get("kind") == "human_review":
+            print(
+                "\nWaiting for a person: nothing was settled or sent. "
+                "Run again at a terminal to answer."
+            )
+        else:
+            print("\nWaiting for approval: nothing was sent. Run again with --approve to send.")
     trace_path = run.trace_path
     print(f"\nTrace: {trace_path} ({len(trace_path.read_text().splitlines())} events)")
     return 0
 
 
 def _answer(request: dict[str, Any], *, auto: bool) -> dict[str, Any] | None:
-    """--approve answers yes; a terminal asks; anything else leaves the run paused."""
-    if auto:
+    """--approve answers the approval gate; a terminal asks; otherwise the run stays paused.
+
+    Human review is never answered automatically: a person reads the values in doubt.
+    """
+    review = request.get("kind") == "human_review"
+    if auto and not review:
         return approve_all(request)
     if not sys.stdin.isatty():
         return None
     _show(request)
+    if review:
+        return _review_answer(input(REVIEW_PROMPT).strip())
     reply = input("Approve and send? [y/N] ").strip().lower()
     return {"approved": reply in {"y", "yes"}, "approver": "person at the command line"}
 
 
+REVIEW_PROMPT = (
+    "\nType 'stop' to handle it yourself, 'continue' to retry, or a JSON answer such as\n"
+    '{"action": "continue", "corrections": {"pt_invoice": {"stated_total_paise": 3000000}}}\n> '
+)
+
+
+def _review_answer(reply: str) -> Any:
+    """'stop' and 'continue' are shorthands; anything else is passed on as JSON or text, and
+    the node asks again if it can't use it."""
+    if reply.lower() in {"stop", "continue"}:
+        return {"action": reply.lower(), "reviewer": "person at the command line"}
+    try:
+        answer = json.loads(reply)
+    except json.JSONDecodeError:
+        return reply
+    if isinstance(answer, dict):
+        answer.setdefault("reviewer", "person at the command line")
+    return answer
+
+
 def _show(request: dict[str, Any]) -> None:
+    if request.get("kind") == "human_review":
+        _show_review(request)
+        return
     print(f"\n{request['question']}")
     for n, s in enumerate(request["submissions"], start=1):
         print(
@@ -95,6 +131,21 @@ def _show(request: dict[str, Any]) -> None:
         if letter["open_items"]:
             open_items = ", ".join(letter["open_items"])
             print(f"  Letter to {letter['policy_id']} has open items: {open_items}")
+
+
+def _show_review(request: dict[str, Any]) -> None:
+    print(f"\n{request['question']} (escalated from {request['escalated_from']})")
+    for issue in request["issues"]:
+        print(f"  - {issue['message']}")
+    for doc in request["documents"]:
+        print(f"  {doc['doc_id']}:")
+        for value in doc["in_doubt"]:
+            print(
+                f"    {value['field']} = {value['shown_as']}  "
+                f'(read from: "{value["evidence_quote"]}", confidence {value["confidence"]})'
+            )
+        for item in doc["line_items"]:
+            print(f"    line: {item['description']}: {item['amount']}")
 
 
 if __name__ == "__main__":
