@@ -103,6 +103,15 @@ def test_prompt_shows_only_retrieved_candidates_and_the_evidence(surgery, surger
     assert "M54.50" not in text  # back-pain codes are not candidates for a knee claim
 
 
+def test_retry_hints_go_into_the_prompt_only_on_a_retry(surgery, surgery_evidence):
+    chooser = FakeChooser(SURGERY_DECISION)
+    coder.code_case(surgery, surgery_evidence, chooser)
+    coder.code_case(surgery, surgery_evidence, chooser, ["pick a listed code"])
+    first, retry = (content[0]["text"] for _, content in chooser.calls)
+    assert "failed these checks" not in first
+    assert retry.startswith(first) and retry.endswith("- pick a listed code")
+
+
 def _replace_last(choice):
     return SURGERY_DECISION.model_copy(update={"choices": [*SURGERY_DECISION.choices[:3], choice]})
 

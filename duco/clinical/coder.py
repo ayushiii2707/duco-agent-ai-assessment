@@ -7,7 +7,7 @@
    never chosen by the model. Confidence comes from the checks, not from the model.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -96,7 +96,7 @@ def _describe(candidate: Candidate) -> str:
     return f"{entry.code}: {entry.title}{suffix}"
 
 
-def render_prompt(request: CodingRequest) -> list[dict[str, Any]]:
+def render_prompt(request: CodingRequest, hints: Iterable[str] = ()) -> list[dict[str, Any]]:
     case = request.case
     lines = [f"Claim {case.claim_id} ({case.setting}): {case.description}", "", "Evidence:"]
     for i, finding in enumerate(request.evidence, start=1):
@@ -110,6 +110,10 @@ def render_prompt(request: CodingRequest) -> list[dict[str, Any]]:
         lines += [f"    CPT candidate {_describe(c)}" for c in candidates] or ["    (none)"]
     lines += ["", "ICD-10-CM candidates for the diagnoses:"]
     lines += [f"- {_describe(c)}" for c in request.diagnosis_candidates] or ["- (none)"]
+    fixes = list(hints)
+    if fixes:
+        lines += ["", "Your previous choices failed these checks; fix them:"]
+        lines += [f"- {fix}" for fix in fixes]
     return [llm.text_block("\n".join(lines))]
 
 
@@ -161,8 +165,12 @@ def apply_codes(case: ClaimCase, assignments: list[CodeAssignment]) -> ClaimCase
 
 
 def code_case(
-    case: ClaimCase, evidence: list[Extracted[str]], chooser: Chooser = llm_chooser
+    case: ClaimCase,
+    evidence: list[Extracted[str]],
+    chooser: Chooser = llm_chooser,
+    hints: Iterable[str] = (),
 ) -> CodingResult:
+    """Code one claim. `hints` come from a failed earlier attempt and are added to the prompt."""
     request = build_request(case, evidence)
     trace = [
         note(
@@ -175,7 +183,7 @@ def code_case(
             diagnoses=[c.entry.code for c in request.diagnosis_candidates],
         )
     ]
-    decision = chooser(SYSTEM_PROMPT, render_prompt(request))
+    decision = chooser(SYSTEM_PROMPT, render_prompt(request, hints))
     trace.append(
         note(TraceEventType.TOOL_CALL, "coding LLM chose codes", choices=len(decision.choices))
     )
