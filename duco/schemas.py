@@ -16,7 +16,7 @@ import operator
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, Strict, model_validator
 
@@ -606,6 +606,48 @@ class InsurerQuery(Contract):
     message: str
     requested_documents: list[str] = Field(default_factory=list)
     answered: bool = False
+    query_id: str | None = None
+    """The insurer's Communication id, which the reply must answer."""
+
+
+class SubmissionStatus(StrEnum):
+    PLANNED = "planned"
+    """Shown to the person at the approval gate; nothing sent yet."""
+    APPROVED = "approved"
+    """The person approved it; it goes out when the claims before it are settled."""
+    QUERIED = "queried"
+    """The insurer asked for documents before deciding."""
+    ACCEPTED = "accepted"
+    """Settled (claim) or authorized (pre-auth), and the amount matched the engine's."""
+    DENIED = "denied"
+
+
+class InsurerSubmission(Contract):
+    """One claim or pre-auth sent to one insurer, in the order the agent files them."""
+
+    claim_id: str
+    policy_id: str
+    use: Literal["preauthorization", "claim"]
+    position: Position
+    payer_sequence: list[str]
+    """The claim's payer order, first payer first."""
+    attachments: list[str] = Field(default_factory=list)
+    """doc_ids sent with it."""
+    expected_paid_paise: Paise
+    """What the settlement engine says this insurer pays under the chosen strategy."""
+    status: SubmissionStatus = SubmissionStatus.PLANNED
+    insurer_paid_paise: Paise | None = None
+    """What the insurer settled or authorized."""
+    reference: str | None = None
+    disposition: str = ""
+
+
+class ApprovalDecision(Contract):
+    """A person's answer at the approval gate, given when the graph is resumed."""
+
+    approved: bool
+    approver: str = ""
+    note: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -681,6 +723,9 @@ class AgentState(Contract):
     recommendation: Recommendation | None = None
     letters: list[PreAuthLetter] = Field(default_factory=list)
     queries: list[InsurerQuery] = Field(default_factory=list)
+    approval: ApprovalDecision | None = None
+    submissions: list[InsurerSubmission] = Field(default_factory=list)
+    """In filing order: earlier dates of service first, first payer before second."""
     outputs: list[OutputArtifact] = Field(default_factory=list)
     validation_errors: list[ValidationIssue] = Field(default_factory=list)
     """Issues from the most recent verify step; empty means it passed."""
