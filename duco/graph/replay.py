@@ -1,12 +1,14 @@
 """Readers and a coder that replay what the live LLM calls returned, so graph runs are offline.
 
-The replies were recorded from gpt-5.5 on 2026-12-04 (tests/fixtures/live_readings.json and
+The replies were recorded from gpt-5.5 on 2026-12-04 (recordings/live_readings.json and
 live_coding.json). The checks that run on them are the real ones; only the LLM is replayed.
+`duco run --replay` and the tests use them, so a fresh clone runs the agent with no API key.
 """
 
 import json
 import re
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 from duco.graph.build import Services
@@ -22,12 +24,17 @@ from duco.schemas import (
     TaskPlan,
     TraceEventType,
 )
-from tests.conftest import load_fixture
+
+RECORDINGS = Path(__file__).with_name("recordings")
 
 
 @cache
+def recorded(name: str) -> dict[str, Any]:
+    return json.loads((RECORDINGS / name).read_text())
+
+
 def _readings() -> dict[str, Any]:
-    return load_fixture("live_readings.json")
+    return recorded("live_readings.json")
 
 
 def reading(doc_id: str) -> DocumentExtraction:
@@ -55,7 +62,7 @@ def replay_transcript(doc: SourceDocument, **_: Any) -> TranscriptResult:
 def replay_chooser(system: str, content: list[dict[str, Any]]) -> CodingDecision:
     text = json.dumps(content)
     claim_id = re.search(r"Claim (CLM-[A-Z0-9-]+)", text).group(1)
-    decisions = json.loads(json.dumps(load_fixture("live_coding.json")["decisions"]))
+    decisions = json.loads(json.dumps(recorded("live_coding.json")["decisions"]))
     return CodingDecision.model_validate(decisions[claim_id])
 
 

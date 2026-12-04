@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from duco.graph import replay
 from duco.graph.build import MAX_ANSWERS, approve_all, start_run
 from duco.insurers.faults import SCENARIOS
 from duco.outputs.breakdown import render_summary
@@ -29,14 +30,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="approve the filing plan without asking (otherwise asked at a terminal)",
     )
+    run.add_argument(
+        "--replay",
+        action="store_true",
+        help="read and code with the recorded live replies: no API key, no network "
+        "(the LLM clinical review of letters is skipped; the Part C checklist still runs)",
+    )
     args = parser.parse_args(argv)
 
+    offline = {"services": replay.services(), "reviewer": None} if args.replay else {}
     run = start_run(
         user_query=args.query,
         run_id=args.run_id,
         runs_dir=args.runs_dir,
         scenario=args.scenario,
         png=not args.no_png,
+        **offline,
     )
     for _ in range(MAX_ANSWERS):
         if not run.pending:
