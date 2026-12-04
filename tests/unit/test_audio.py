@@ -1,5 +1,6 @@
 """Audio briefing: facts from the engine, the readability gate, the retry and speech fallback."""
 
+import json
 from datetime import date
 
 import pytest
@@ -10,10 +11,12 @@ from duco.outputs.audio import (
     briefing_facts,
     compose,
     gate,
+    mp3_seconds,
     rupees_in_words,
     script_en,
     script_hi,
     spell_amounts,
+    write_briefing,
 )
 from duco.schemas import Severity, TraceEventType
 from tests.unit.letter_state import letter_state
@@ -221,3 +224,66 @@ def test_compose_stops_on_an_injected_wrong_amount(facts, monkeypatch):
     assert composed.level == "full"  # a wrong amount is not retried into a shorter script
     assert "amount_unverified" in {i.check for i in composed.scripts["en"].issues}
     assert not any(e.event is TraceEventType.RETRY for e in composed.trace)
+
+
+# -- speech and the committed fallback -----------------------------------------------------
+
+
+def _fake_mp3(seconds: float) -> bytes:
+    return b"\xff" * int(seconds * audio.MP3_BITS_PER_SECOND / 8)
+
+
+def test_write_briefing_writes_scripts_and_audio(state, tmp_path):
+    calls = []
+
+    def synthesise(text, voice):
+        calls.append(voice)
+        return _fake_mp3(60)
+
+    out = write_briefing(state, tmp_path, today=TODAY, synthesise=synthesise, offline=False)
+    assert calls == ["en-IN-NeerjaNeural", "hi-IN-SwaraNeural"]
+    kinds = sorted((a.kind, a.language) for a in out.artifacts)
+    assert kinds == [
+        ("audio", "en"),
+        ("audio", "hi"),
+        ("audio_script", "en"),
+        ("audio_script", "hi"),
+    ]
+    assert "₹79,500" in (tmp_path / "briefing_en.txt").read_text(encoding="utf-8")
+    assert mp3_seconds((tmp_path / "briefing_hi.mp3").read_bytes()) == 60.0
+    assert out.issues == [] and out.notes == []
+    speech = [e for e in out.trace if e.reason.endswith("briefing audio")]
+    assert [e.detail["source"] for e in speech] == ["edge-tts", "edge-tts"]
+
+
+def test_a_stale_mp3_is_not_played(state, tmp_path):
+    stale = tmp_path / "prerendered"
+    stale.mkdir()
+    for language in ("en", "hi"):
+        (stale / f"briefing_{language}.mp3").write_bytes(_fake_mp3(30))
+        meta = {"sha256": "0" * 64, "voice": audio.VOICES[language]}
+        (stale / f"briefing_{language}.json").write_text(json.dumps(meta))
+    out = write_briefing(state, tmp_path / "run", today=TODAY, offline=True, prerendered_dir=stale)
+    assert not any(a.kind == "audio" for a in out.artifacts)
+    assert all("no pre-rendered MP3 matches" in n for n in out.notes)
+
+
+def test_a_wrong_amount_is_never_voiced(state, tmp_path, monkeypatch):
+    def bad(f, level="full"):
+        b = script_en(f, level)
+        return Briefing(b.language, level, [s.replace("₹6,000", "₹60,000") for s in b.sentences])
+
+    monkeypatch.setitem(audio.SCRIPTS, "en", bad)
+    out = write_briefing(
+        state, tmp_path, today=TODAY, synthesise=lambda t, v: _fake_mp3(30), offline=False
+    )
+    assert not any(a.kind == "audio" for a in out.artifacts)
+    assert {i.check for i in out.issues} >= {"amount_unverified", "amount_parity"}
+
+
+def test_long_audio_is_flagged_for_review(state, tmp_path):
+    out = write_briefing(
+        state, tmp_path, today=TODAY, synthesise=lambda t, v: _fake_mp3(95), offline=False
+    )
+    assert {i.check for i in out.issues} == {"audio_duration"}
+    assert all(i.severity is Severity.WARNING for i in out.issues)

@@ -8,19 +8,25 @@ Flesch-Kincaid and SMOG are taken. textstat has no Hindi formula, so the Hindi s
 checked for sentence length, duration and that it states exactly the English amounts.
 """
 
+import asyncio
+import hashlib
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from pathlib import Path
 
 import textstat
 
 from duco.cob.money import format_inr
+from duco.config import REPO_ROOT, get_settings
 from duco.graph.trace import note
 from duco.outputs.sankey import chosen_strategy, plan_label
 from duco.schemas import (
     AgentState,
     CareSetting,
+    OutputArtifact,
     Severity,
     TraceEvent,
     TraceEventType,
@@ -667,3 +673,167 @@ def compose(facts: BriefingFacts, languages: tuple[str, ...] = LANGUAGES) -> Com
         )
     )
     return Composed(level, scripts, trace)
+
+
+# -- speech -----------------------------------------------------------------------------
+
+VOICES = {"en": "en-IN-NeerjaNeural", "hi": "hi-IN-SwaraNeural"}
+MP3_BITS_PER_SECOND = 48_000
+"""edge-tts returns constant-bit-rate audio-24khz-48kbitrate-mono-mp3 with no tags."""
+PRERENDERED = Path(__file__).parent / "prerendered"
+
+Synthesise = Callable[[str, str], bytes]
+"""(spoken text, voice) -> MP3 bytes."""
+
+
+def edge_synthesise(text: str, voice: str) -> bytes:
+    import edge_tts  # network client; imported late so the scripts work without it
+
+    async def run() -> bytes:
+        chunks = []
+        async for chunk in edge_tts.Communicate(text, voice).stream():
+            if chunk["type"] == "audio":
+                chunks.append(chunk["data"])
+        return b"".join(chunks)
+
+    data = asyncio.run(run())
+    if not data:
+        raise RuntimeError("edge-tts returned no audio")
+    return data
+
+
+def mp3_seconds(data: bytes) -> float:
+    return round(len(data) * 8 / MP3_BITS_PER_SECOND, 1)
+
+
+def spoken_sha256(b: Briefing) -> str:
+    return hashlib.sha256(b.spoken.encode()).hexdigest()
+
+
+def prerendered(b: Briefing, directory: Path = PRERENDERED) -> bytes | None:
+    """The committed MP3 for this script, only if it was rendered from exactly this text."""
+    sidecar, mp3 = (
+        directory / f"briefing_{b.language}.json",
+        directory / f"briefing_{b.language}.mp3",
+    )
+    if not (sidecar.exists() and mp3.exists()):
+        return None
+    meta = json.loads(sidecar.read_text(encoding="utf-8"))
+    if meta.get("sha256") != spoken_sha256(b) or meta.get("voice") != VOICES[b.language]:
+        return None
+    return mp3.read_bytes()
+
+
+def sidecar(b: Briefing, data: bytes) -> dict[str, object]:
+    return {
+        "language": b.language,
+        "level": b.level,
+        "voice": VOICES[b.language],
+        "sha256": spoken_sha256(b),
+        "seconds": mp3_seconds(data),
+        "spoken": b.spoken,
+    }
+
+
+@dataclass
+class BriefingOutput:
+    composed: Composed
+    artifacts: list[OutputArtifact] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    issues: list[ValidationIssue] = field(default_factory=list)
+    trace: list[TraceEvent] = field(default_factory=list)
+
+
+def _shown(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def write_briefing(
+    state: AgentState,
+    out_dir: Path,
+    *,
+    strategy_id: str | None = None,
+    today: date | None = None,
+    languages: tuple[str, ...] = LANGUAGES,
+    synthesise: Synthesise = edge_synthesise,
+    offline: bool | None = None,
+    prerendered_dir: Path = PRERENDERED,
+) -> BriefingOutput:
+    """Write each language's script and MP3; returns artifacts, notes, issues and trace.
+
+    Offline, or when speech fails, the committed MP3 is used only if its sidecar hash shows
+    it says exactly this script. A script with a wrong amount is never voiced.
+    """
+    offline = get_settings().offline if offline is None else offline
+    composed = compose(briefing_facts(state, strategy_id, today=today), languages)
+    out = BriefingOutput(composed, issues=list(composed.issues), trace=list(composed.trace))
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    for language, result in composed.scripts.items():
+        b, r = result.briefing, result.readability
+        script = out_dir / f"briefing_{language}.txt"
+        script.write_text(b.text + "\n", encoding="utf-8")
+        grades = f", FK {r.fk_grade:.1f}, SMOG {r.smog_grade:.1f}" if r.fk_grade is not None else ""
+        out.artifacts.append(
+            OutputArtifact(
+                kind="audio_script",
+                path=_shown(script),
+                description=f"Briefing script ({b.level}{grades})",
+                language=language,
+            )
+        )
+        if any(i.severity is Severity.ERROR for i in result.issues):
+            out.notes.append(f"{language} audio not made: the script failed an amount check")
+            continue
+
+        data, source = None, "edge-tts"
+        if not offline:
+            try:
+                data = synthesise(b.spoken, VOICES[language])
+            except Exception as exc:  # any speech failure falls back to the committed MP3
+                out.notes.append(f"{language} speech failed: {type(exc).__name__}: {exc}"[:200])
+        if data is None:
+            data, source = prerendered(b, prerendered_dir), "pre-rendered"
+            if data is None:
+                out.notes.append(
+                    f"{language} audio not made: "
+                    + ("offline" if offline else "speech failed")
+                    + " and no pre-rendered MP3 matches this script"
+                )
+                continue
+
+        mp3 = out_dir / f"briefing_{language}.mp3"
+        mp3.write_bytes(data)
+        seconds = mp3_seconds(data)
+        out.trace.append(
+            note(
+                TraceEventType.TOOL_CALL,
+                f"{language} briefing audio",
+                source=source,
+                voice=VOICES[language],
+                seconds=seconds,
+            )
+        )
+        if seconds > MAX_SECONDS:
+            out.issues.append(
+                ValidationIssue(
+                    node=NODE,
+                    check="audio_duration",
+                    message=f"{language} briefing audio is {seconds:.0f} s, "
+                    f"over {MAX_SECONDS:.0f} s",
+                    severity=Severity.WARNING,
+                    retryable=False,
+                )
+            )
+        out.artifacts.append(
+            OutputArtifact(
+                kind="audio",
+                path=_shown(mp3),
+                description=f"Spoken briefing, {seconds:.0f} s ({source})",
+                language=language,
+            )
+        )
+    return out
