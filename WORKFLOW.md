@@ -200,6 +200,21 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 23. Spoke the result as a short briefing in English and Hindi
+**What:**
+- A one-and-a-half-minute spoken summary tells the family which plan to use first, what they pay now and in the end, and which dates to keep. It is built from sentence templates; every amount comes from the settlement engine and every date from the plan terms, so no model writes or rounds a number.
+- Readability is measured on what the listener hears, with amounts spelled out ("four lakh fifty thousand rupees"). The English must score grade 6–8 on two formulas. To get there, deadlines name the person ("Send Priya's claim") instead of repeating "surgery" and "physio".
+- There is no Hindi grade formula, so the Hindi script is checked for sentence length, duration and stating exactly the English amounts. That limit is stated, not hidden.
+- If a check fails, both languages retry together with a shorter script, so they always carry the same numbers. An amount the engine never produced stops the script and is never voiced. Anything still failing goes to a person.
+- Speech uses free Indian English and Hindi neural voices. Offline, or if speech fails, a committed recording is played only when a stored fingerprint shows it says exactly this script. The real recordings are 80 s and 87 s, and their length is checked again against 90 s.
+- Assumed deadlines are said aloud to be assumptions from the plan terms, not law.
+
+**Why:** Some family members would rather listen than read. A spoken number that is wrong or hard to follow is worse than none, so the voice only reads checked numbers in plain words.
+
+**Human call:** Hindi as the second language, a 90-second limit, and an honest "no Hindi grade formula" instead of a borrowed English one.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -216,3 +231,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How do you stop the agent reading the wrong column of a bill?** A second, unguided reading must agree on which column is marked by hand, and the total must match the amount written in words. The wrong column can add up perfectly, so arithmetic alone is not enough.
 - **How do you stop a letter inventing medical facts?** It is assembled only from checked parts, gaps stay as marked gaps for the surgeon, and a checklist tests every quote against the MRI report and flags any examination finding nobody recorded.
 - **What did you do when sources disagreed?** Went to the primary IRDAI documents, found a repealed circular, and corrected the design.
+- **How do you know a spoken briefing is easy to follow and right?** Amounts are spelled out before grading, so the grade measures what is heard. English must score grade 6–8, Hindi must match the English amounts exactly, and a recording is reused only if its fingerprint matches the script.
