@@ -11,7 +11,7 @@ This file records **what** we build and **why**. The research behind every decis
 | Area | Weight | What earns the marks |
 |---|---|---|
 | Agentic autonomy & control flow | **40%** | One LangGraph `StateGraph`: an LLM planner/router, conditional edges driven by tool results, and four *grounded* validation loops (extraction, coding, math, letters). Also an insurer "query" loop, human-in-the-loop `interrupt()`s, an ordering optimizer that searches alternatives, and a visible decision trace. Scenario variants prove the path depends on the input. ([ADR-0001](adr/0001-single-stategraph-agent.md)) |
-| Multi-modal integration | 20% | Claude vision/PDF structured extraction where every field carries an evidence quote, a second independent pass plus an arithmetic check to set confidence, citations for the MRI, and retrieve-then-rank clinical coding against a local code table |
+| Multi-modal integration | 20% | OpenAI vision/PDF structured extraction where every field carries an evidence quote, a second independent pass plus an arithmetic check to set confidence, a verbatim-quote reading of the MRI checked against the PDF text, and retrieve-then-rank clinical coding against a local code table |
 | Math & compliance | 20% | A deterministic engine in integer paise, IRDAI-correct settlement order, a NAIC comparator track, hand-computed golden tests, invariant checks, and a cross-check against the mock insurer's adjudication ([ADR-0002](adr/0002-irdai-first-cob-model.md), [ADR-0003](adr/0003-deterministic-money-engine.md)) |
 | Output aesthetics & usability | 20% | Plotly Sankey with ₹ amounts in the labels plus a "your share" bar, pre-auth letters in IRDAI Part C structure checked against a checklist, and an audio briefing gated at reading grade 6–8 (English + Hindi) |
 
@@ -172,11 +172,11 @@ final_answer
 ### 5.3 Multi-modal extraction
 - **Images** (invoice, estimate):
   - Light OpenCV preprocessing: deskew/perspective, resize to ≤2,576 px long edge. No binarization.
-  - Claude vision via `messages.parse()` into Pydantic schemas. Each field is `{value, evidence_quote, region, confidence}`. The schemas avoid `minimum`/`maximum`/`oneOf`, which structured outputs don't support.
+  - OpenAI vision via the Responses API with a strict JSON schema built from the Pydantic models (`duco/llm.py`). Each field is `{value, evidence_quote, region, confidence}`. The schemas avoid `minimum`/`maximum`/`oneOf`; bounds are enforced by validators in code.
   - A second, free-scan pass; a field is auto-accepted only when **both passes agree and line items sum to the total**. LLM self-rated confidence is not calibrated, so agreement plus arithmetic is the real signal.
   - Tesseract output is an extra offline signal.
 - **MRI PDF:**
-  - A citations call (separate from the structured call; the API rejects both in one request) quotes the findings with page locations.
+  - A second, independent call asks the model to copy each finding verbatim with its page. OpenAI has no document-citation feature, so code keeps only passages found in the pypdf text; any other quote is dropped and flagged (ADR-0004).
   - The structured call extracts the findings.
   - Code verifies that every `evidence_quote` appears in the pypdf text.
 - **Transcript:** structured intent extraction (who, which claims, what outputs).
@@ -213,7 +213,7 @@ final_answer
   - English + Hindi (Devanagari) via edge-tts (`en-IN`, `hi-IN` voices). A pre-rendered MP3 is committed so the demo works offline.
 
 ### 5.7 Stack
-Python 3.13 · uv (all dependencies declared in the scaffold) · LangGraph (pinned; verify APIs against the installed version) · Pydantic v2 · Anthropic SDK (default `claude-sonnet-5-5`, configurable, all calls through `duco/llm.py` with an on-disk cache so tests run offline) · OpenCV · pypdf · pytesseract · FastAPI · Plotly · Jinja2 + WeasyPrint · textstat · edge-tts · Streamlit · pytest + ruff · uv. Mock inputs use Pillow + Augraphy + a handwriting font, with a fixed seed.
+Python 3.13 · uv (all dependencies declared in the scaffold) · LangGraph (pinned; verify APIs against the installed version) · Pydantic v2 · OpenAI SDK, Responses API (default `gpt-5.5`, configurable, all calls through `duco/llm.py` with an on-disk cache so tests run offline) · OpenCV · pypdf · pytesseract · FastAPI · Plotly · Jinja2 + WeasyPrint · textstat · edge-tts · Streamlit · pytest + ruff · uv. Mock inputs use Pillow + Augraphy + a handwriting font, with a fixed seed.
 
 ---
 
@@ -282,7 +282,7 @@ Feature branches only; Conventional Commits; small PRs with the template filled 
 - Premera Medical Policy 7.01.549, knee arthroscopy (ACL / meniscectomy criteria): https://www.premera.com/medicalpolicies/7.01.549.pdf
 - LLM medical coding accuracy (Soroush et al., NEJM AI 2024): https://www.mountsinai.org/about/newsroom/2024/despite-ai-advancements-human-oversight-remains-essential · retrieve-then-rank coding: https://arxiv.org/html/2407.12849v1
 - Dual-pass extraction confidence (ExtractConf): https://arxiv.org/abs/2606.24420
-- Claude vision / PDF / citations / structured outputs: https://platform.claude.com/docs/en/build-with-claude/vision · /pdf-support · /citations · /structured-outputs
+- OpenAI vision / PDF inputs / structured outputs: https://platform.openai.com/docs/guides/images-vision · https://platform.openai.com/docs/guides/pdf-files · https://platform.openai.com/docs/guides/structured-outputs
 - Anthropic, Building effective agents: https://www.anthropic.com/engineering/building-effective-agents · LangGraph interrupts: https://docs.langchain.com/oss/python/langgraph/interrupts · single-agent vs supervisor benchmark: https://www.langchain.com/blog/benchmarking-multi-agent-architectures
 - Deterministic rules + LLM in payer systems: https://blogs.perficient.com/determinism-on-a-non-deterministic-platform-the-ai-challenge-for-healthcare-payers/ · open-source patterns: https://github.com/agdanish/authrex, https://github.com/aniket-work/claimsrouter-ai
 - Augraphy (synthetic scan degradation): https://github.com/sparkfish/augraphy · CDC Clear Communication Index: https://www.cdc.gov/ccindex/pdf/clear-communication-user-guide.pdf
