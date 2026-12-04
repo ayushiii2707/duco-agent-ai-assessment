@@ -351,6 +351,19 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 34. Made paused runs survive the process that started them
+**What:**
+- Every run now saves its progress to `runs/<id>/checkpoints.sqlite` and its options (variant, insurer scenario, replay, inputs) to `runs/<id>/run.json`.
+- `duco resume <id> --approve` or `--answer '<json>'` rebuilds the agent with the same options and carries the run on from where it paused, at the approval gate or at human review.
+- The trace carries on the same tamper-evident chain: a resumed run appends to it with no gap in the numbering, and the chain check still holds.
+- Tested by pausing in one run object, dropping it, and resuming from the files alone; also run by hand as three separate commands (pause, correct the blurred total, approve), which ended at the main-case ₹6,000.
+
+**Why:** A person rarely answers in the same minute. A pause that only lives in memory is not really a pause: the approval or the review would be lost when the terminal closed.
+
+**Limit:** the mock insurers live in memory, so a resume starts them afresh. That is safe because nothing reaches an insurer before approval; a real insurer API keeps its own state.
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -377,3 +390,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **Why does the order you file claims in change what an insurer pays?** The deductible is shared by the family. An insurer only counts what an earlier claim met once that claim reaches it. Filing the physio claim first lets Plan A approve the surgery at ₹4,00,500; sending the pre-auth first gets ₹3,96,000.
 - **How does a person stay in control?** The run pauses before anything is sent and resumes only with an answer. A no sends nothing, and an answer it can't read is asked again, at most twice, then goes to a person.
 - **What happens after the agent hands a case to a person?** The run pauses with the values in doubt and the text each was read from. The person can stop, or correct a value and continue: the correction is traced, kept over later re-reads, and the real checks run again from the step that failed.
+- **What if nobody answers until tomorrow?** The run is saved to disk at every step. `duco resume` picks it up in a new process with the same options, and the trace continues the same hash chain.
