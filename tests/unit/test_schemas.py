@@ -91,7 +91,7 @@ def test_extracted_is_generic_over_its_value():
     [DocumentExtraction, DocumentReading, CodeAssignment, CodingDecision, TaskPlan, LetterReview],
 )
 def test_llm_filled_schemas_have_no_numeric_bounds(model):
-    # Claude structured outputs reject minimum/maximum keywords.
+    # Bounds live in after-validators, so the schema works in any strict structured-output mode.
     schema = json.dumps(model.model_json_schema())
     for keyword in ("minimum", "maximum", "exclusiveMinimum", "oneOf"):
         assert f'"{keyword}"' not in schema
