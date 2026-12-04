@@ -6,8 +6,8 @@ Conventions that hold across this file:
   with ROUND_HALF_UP to whole paise.
 - Ids are plain strings: policies "PLAN-A"/"PLAN-B", people "priya-sen"/"aarav-sen".
 - Every model forbids unknown fields, so a typo in a fixture or an LLM reply fails loudly.
-- Models an LLM fills avoid numeric bounds in their JSON schema (Claude structured outputs
-  reject `minimum`/`maximum`); bounds are enforced by after-validators, which the schema omits.
+- Models an LLM fills avoid numeric bounds in their JSON schema, so the schema stays valid for
+  any strict structured-output mode; bounds are enforced by after-validators, which it omits.
 
 Changing this file is a contract change: open a dedicated PR and update the fixtures with it.
 """

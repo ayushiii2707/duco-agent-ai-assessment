@@ -240,6 +240,19 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 
 ---
 
+### 26. Moved every AI call to OpenAI without changing what the agent checks
+**What:**
+- No Anthropic key is available, so the one AI gateway (`duco/llm.py`) now calls OpenAI's Responses API, asking for a strict JSON shape built from the same Pydantic models. Nothing outside the gateway and the MRI reader had to change. This replaces the model choice in entry 13.
+- OpenAI has no document citations, so the MRI's second reading now copies each finding word for word. Code keeps only the quotes it can find in the PDF's own text. Anything else is dropped and flagged, which replaces the citations call in entry 14.
+- Every failure still arrives as the same error types, so the graph's retry and human-review routing is untouched. Old cached replies can never be replayed as new ones, because the cache key names the provider.
+- Every AI step was run once live: the MRI, both bills, the voice note, the coder and the letter review. Every quote the MRI reading returned was found in the PDF, and the coder picked exactly the expected codes. All tests pass offline.
+
+**Why:** The agent's trust comes from deterministic checks against the source documents, not from any one provider's features. Moving that check into code keeps it provider-neutral.
+
+**Human call:** Switch to OpenAI, keep every feature working, and make the change as new commits rather than rewriting shared history. See [ADR-0004](docs/adr/0004-openai-responses-api.md).
+
+---
+
 ## Quick revision: questions to be ready for
 - **Why is it agentic and not a pipeline?** Each next step depends on what the tools return. Checks fail into retry loops, the agent compares alternative claim orders, it pauses for a human when unsure, and every decision is written to a trace.
 - **Why one graph instead of many agents?** All steps share one case file, and benchmarks show that handing work between agents adds errors and cost at this size.
@@ -259,3 +272,4 @@ How DuCO-Agent was built: what we did, why we did it, and where a human made the
 - **How do you know a spoken briefing is easy to follow and right?** Amounts are spelled out before grading, so the grade measures what is heard. English must score grade 6–8, Hindi must match the English amounts exactly, and a recording is reused only if its fingerprint matches the script.
 - **Why not retry every failed check?** Only when trying again can change the answer. A brief insurer outage can clear, so it is retried. The settlement engine gives the same answer every time, so a failed maths check goes straight to a person.
 - **What happens when the AI part is unavailable?** The deterministic work still finishes. The letters, charts and audio are delivered, and the missing AI check is flagged for a person in the trace instead of being skipped silently.
+- **What happens if you have to change AI provider?** Only the gateway changes. Every reply is checked against the documents and code tables in code, so the checks, the routing and the tests stay the same. The MRI's quotes are verified against the PDF text by code rather than trusted from the API.

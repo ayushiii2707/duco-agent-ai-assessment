@@ -10,7 +10,7 @@ dependencies = [
     "langgraph-checkpoint-sqlite>=3.1.3",
     "pydantic>=2.14",
     "pydantic-settings>=2.16",
-    "anthropic>=2.17",
+    "openai>=3.63",
     # perception
     "opencv-python-headless>=5.1",
     "pillow>=13.0",

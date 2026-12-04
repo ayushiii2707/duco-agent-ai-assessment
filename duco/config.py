@@ -14,8 +14,10 @@ class Settings(BaseSettings):
         env_file=REPO_ROOT / ".env", env_prefix="DUCO_", extra="ignore"
     )
 
-    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
-    model: str = "claude-sonnet-5-5"
+    openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
+    model: str = "gpt-5.5"
+    reasoning_effort: str | None = None
+    """For reasoning models only: "minimal", "low", "medium" or "high"; unset sends none."""
     # Offline mode serves LLM calls from the cache only; tests and CI always run offline.
     offline: bool = False
     llm_cache_dir: Path = REPO_ROOT / ".llm_cache"

@@ -110,7 +110,7 @@ def render_prompt(request: CodingRequest) -> list[dict[str, Any]]:
         lines += [f"    CPT candidate {_describe(c)}" for c in candidates] or ["    (none)"]
     lines += ["", "ICD-10-CM candidates for the diagnoses:"]
     lines += [f"- {_describe(c)}" for c in request.diagnosis_candidates] or ["- (none)"]
-    return [{"type": "text", "text": "\n".join(lines)}]
+    return [llm.text_block("\n".join(lines))]
 
 
 @dataclass

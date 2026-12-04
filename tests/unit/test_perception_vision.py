@@ -225,7 +225,7 @@ def test_pt_invoice_verified_by_both_passes_and_arithmetic(tmp_path):
     assert assessment.dates_of_service.value == [date(2026, 10, 5)]
     # Both passes see the same prepared image, not the raw scan.
     images = [c["content"][0] for c in fake.calls]
-    assert images[0] == images[1] and images[0]["type"] == "image"
+    assert images[0] == images[1] and images[0]["type"] == "input_image"
 
 
 def test_session_count_must_match_the_log(tmp_path):
