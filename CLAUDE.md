@@ -30,6 +30,7 @@ After every meaningful step, append a numbered entry to [WORKFLOW.md](WORKFLOW.m
 - `uv sync`: install Python 3.13 and every dependency from `uv.lock`
 - `uv run python -m duco run`: run the agent on the case; prints the summary and writes `runs/<id>/trace.jsonl`
 - `uv run python -m duco run --replay --approve`: the same, offline from a fresh clone: reads and codes with the recorded live replies (no API key, no cache)
+- `uv run python -m duco run --variant <name> --approve`: a scenario variant from `scenarios/` (e.g. `blurred_invoice`, `single_policy`), offline
 - `uv run pytest`: all tests (`tests/golden` holds the PLAN §4 numbers, checked against the COB engine)
 - `uv run ruff check && uv run ruff format --check`: lint and format, as CI runs them
 - LLM calls: copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Replies are cached in `.llm_cache/`; `DUCO_OFFLINE=1` replays the cache only (tests always do)

@@ -1,0 +1,5 @@
+{
+  "description": "The user asks only how much they will pay: no letters, no filing, no audio.",
+  "insurer": "main",
+  "intents": ["out_of_pocket"]
+}

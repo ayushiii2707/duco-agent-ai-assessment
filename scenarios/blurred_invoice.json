@@ -1,0 +1,5 @@
+{
+  "description": "The physio invoice is too blurred: its total reads as 3,000. The line items no longer add up, re-reading cannot fix it, and a person takes over.",
+  "insurer": "main",
+  "edits": {"pt_invoice": {"stated_total_paise": 300000}}
+}
