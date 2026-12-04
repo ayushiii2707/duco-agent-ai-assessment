@@ -32,6 +32,10 @@ class TraceWriter:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._seq = 0
         self._last_hash = ""
+        if path.exists() and (lines := path.read_text().splitlines()):
+            # A resumed run (often in a new process) continues the same chain.
+            last = TraceEvent.model_validate_json(lines[-1])
+            self._seq, self._last_hash = last.seq + 1, last.hash
 
     def emit(
         self,
