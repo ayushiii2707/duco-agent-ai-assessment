@@ -10,11 +10,13 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from duco import llm
 from duco.config import get_settings
-from duco.graph.nodes import settle
+from duco.graph.nodes import deliver, settle
 from duco.graph.nodes import stubs as n
 from duco.graph.trace import TraceWriter
 from duco.insurers.client import InsurerClient
+from duco.outputs.letters.review import Structured
 from duco.schemas import AgentState, TaskPlan, TraceEventType
 
 NodeFn = Callable[[AgentState], dict[str, Any]]
@@ -30,12 +32,9 @@ NODES: dict[str, NodeFn] = {
     "adjudicate": settle.adjudicate,
     "validate_math": settle.validate_math,
     "human_review": n.human_review,
-    "draft_letter": n.draft_letter,
-    "critique_letter": n.critique_letter,
     "approval_gate": n.approval_gate,
     "submit_preauth": n.submit_preauth,
     "handle_query": n.handle_query,
-    "render_outputs": n.render_outputs,
     "final_answer": n.final_answer,
 }
 
@@ -66,11 +65,23 @@ def _traced_router(name: str, fn: RouterFn, tracer: TraceWriter) -> Callable[[Ag
     return route
 
 
-def build_graph(tracer: TraceWriter, *, insurer: InsurerClient) -> CompiledStateGraph:
+def build_graph(
+    tracer: TraceWriter,
+    *,
+    insurer: InsurerClient,
+    out_dir: Path,
+    png: bool = True,
+    reviewer: Structured | None = llm.structured,
+) -> CompiledStateGraph:
+    """Nodes that need a service (insurer API, LLM reviewer, output folder) get it here,
+    so the state stays plain data."""
     graph = StateGraph(AgentState)
     nodes: dict[str, NodeFn] = {
         **NODES,
         "fetch_coverage": partial(settle.fetch_coverage, insurer=insurer),
+        "draft_letter": deliver.draft_letter,
+        "critique_letter": partial(deliver.critique_letter, reviewer=reviewer),
+        "render_outputs": partial(deliver.render_outputs, out_dir=out_dir, png=png),
     }
     for name, fn in nodes.items():
         graph.add_node(name, _traced_node(name, fn, tracer))
@@ -142,15 +153,23 @@ def run_case(
     runs_dir: Path | None = None,
     scenario: str = "main",
     insurer: InsurerClient | None = None,
+    png: bool = True,
 ) -> tuple[AgentState, Path]:
     """Run the graph once. Returns the final state and the path of its trace.jsonl.
 
     The insurers are the in-process mock API under `scenario` unless a client is given.
+    Output files go to runs/<id>/outputs; `png=False` skips the slow chart images.
     """
     run_id = run_id or new_run_id()
-    trace_path = (runs_dir or get_settings().runs_dir) / run_id / "trace.jsonl"
+    run_dir = (runs_dir or get_settings().runs_dir) / run_id
+    trace_path = run_dir / "trace.jsonl"
     insurer = insurer or InsurerClient.in_process(scenario)
-    graph = build_graph(TraceWriter(run_id, trace_path), insurer=insurer)
+    graph = build_graph(
+        TraceWriter(run_id, trace_path),
+        insurer=insurer,
+        out_dir=run_dir / "outputs",
+        png=png,
+    )
     initial = AgentState(run_id=run_id, user_query=user_query, task_plan=task_plan)
     final = graph.invoke(initial)
     return AgentState.model_validate(final), trace_path

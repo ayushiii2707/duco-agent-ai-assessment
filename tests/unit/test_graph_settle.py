@@ -31,7 +31,7 @@ def _signature(strategy: dict) -> tuple:
 
 @pytest.fixture(scope="module")
 def main_run(tmp_path_factory):
-    return run_case(run_id="settle-main", runs_dir=tmp_path_factory.mktemp("runs"))
+    return run_case(run_id="settle-main", runs_dir=tmp_path_factory.mktemp("runs"), png=False)
 
 
 def test_recommendation_matches_the_golden_numbers(main_run):
@@ -67,7 +67,7 @@ def test_insurer_calls_and_the_decision_are_traced(main_run):
 
 @pytest.mark.parametrize("scenario", ["insurer_503", "stale_accumulators", "rate_limited"])
 def test_a_transient_insurer_fault_is_retried_and_the_run_goes_on(scenario, tmp_path):
-    state, trace_path = run_case(run_id=scenario, runs_dir=tmp_path, scenario=scenario)
+    state, trace_path = run_case(run_id=scenario, runs_dir=tmp_path, scenario=scenario, png=False)
     retries = [
         e
         for e in read_trace(trace_path)
@@ -79,7 +79,9 @@ def test_a_transient_insurer_fault_is_retried_and_the_run_goes_on(scenario, tmp_
 
 
 def test_an_insurer_outage_goes_to_human_review(tmp_path):
-    state, trace_path = run_case(run_id="outage", runs_dir=tmp_path, scenario="insurer_outage")
+    state, trace_path = run_case(
+        run_id="outage", runs_dir=tmp_path, scenario="insurer_outage", png=False
+    )
     path = _path(trace_path)
     assert path[-3:] == ["fetch_coverage", "human_review", "final_answer"]
     assert "plan_orderings" not in path
