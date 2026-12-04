@@ -36,6 +36,8 @@ dependencies = [
 dev = [
     "pytest>=9.2",
     "ruff>=0.17.6",
+    # tests/unit/test_llm.py drives the OpenAI SDK through its own HTTP library
+    "httpx2>=2.17",
     # mock input generation only (scripts/generate_inputs.py)
     "augraphy>=8.2",
 ]
