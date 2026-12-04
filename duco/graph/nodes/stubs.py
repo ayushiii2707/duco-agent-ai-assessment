@@ -21,6 +21,7 @@ from duco.schemas import (
     ChecklistResult,
     ClaimCase,
     Coverage,
+    DocumentExtraction,
     Intent,
     LetterSection,
     LetterStatus,
@@ -70,10 +71,12 @@ def intake_router(state: AgentState) -> Update:
 
 def extract(state: AgentState) -> Update:
     data = _fixture("extracted_cases.json")
+    readings = _fixture("readings.json")["extractions"]
     return {
         "documents": [SourceDocument.model_validate(d) for d in data["documents"]],
         "cases": [ClaimCase.model_validate(c) for c in data["cases"]],
-        "trace": [_stub_note("extracted_cases.json")],
+        "extractions": {e["doc_id"]: DocumentExtraction.model_validate(e) for e in readings},
+        "trace": [_stub_note("extracted_cases.json and readings.json")],
     }
 
 

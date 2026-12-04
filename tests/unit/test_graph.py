@@ -40,7 +40,7 @@ def _path(trace_path):
 
 @pytest.fixture(scope="module")
 def full_run(tmp_path_factory):
-    return run_case(run_id="test-full", runs_dir=tmp_path_factory.mktemp("runs"))
+    return run_case(run_id="test-full", runs_dir=tmp_path_factory.mktemp("runs"), png=False)
 
 
 def test_full_case_visits_every_stage(full_run):
@@ -73,7 +73,7 @@ def test_routing_decisions_are_traced_with_reasons(full_run):
 
 def test_oop_only_query_skips_the_letter_branch(tmp_path):
     plan = TaskPlan(intents=[Intent.OUT_OF_POCKET])
-    state, trace_path = run_case(task_plan=plan, runs_dir=tmp_path)
+    state, trace_path = run_case(task_plan=plan, runs_dir=tmp_path, png=False)
     path = _path(trace_path)
     assert "draft_letter" not in path and "render_outputs" in path
     assert state.letters == []

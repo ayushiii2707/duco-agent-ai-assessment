@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=sorted(SCENARIOS),
         help="how the mock insurers behave, e.g. insurer_outage",
     )
+    run.add_argument("--no-png", action="store_true", help="skip the chart images (faster)")
     args = parser.parse_args(argv)
 
     state, trace_path = run_case(
@@ -28,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
         run_id=args.run_id,
         runs_dir=args.runs_dir,
         scenario=args.scenario,
+        png=not args.no_png,
     )
     print(render_summary(state))
     print(f"\nTrace: {trace_path} ({len(trace_path.read_text().splitlines())} events)")

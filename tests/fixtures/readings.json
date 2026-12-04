@@ -1,0 +1,89 @@
+{
+  "extractions": [
+    {
+      "doc_id": "mri_report",
+      "kind": "mri_report",
+      "fields": {
+        "patient_name": {
+          "value": "Aarav Sen",
+          "evidence_quote": "Patient: Aarav Sen",
+          "source": "mri_report",
+          "page": 1,
+          "confidence": 1.0
+        },
+        "scan_date": {
+          "value": "12/11/2026",
+          "evidence_quote": "Date of scan: 12/11/2026",
+          "source": "mri_report",
+          "page": 1,
+          "confidence": 1.0
+        },
+        "study": {
+          "value": "MRI RIGHT KNEE (non-contrast), 3.0 T",
+          "evidence_quote": "MRI RIGHT KNEE (non-contrast), 3.0 T",
+          "source": "mri_report",
+          "page": 1,
+          "confidence": 1.0
+        },
+        "injury_date": {
+          "value": "08/11/2026",
+          "evidence_quote": "playing football on 08/11/2026",
+          "source": "mri_report",
+          "page": 1,
+          "confidence": 1.0
+        },
+        "injury_mechanism": {
+          "value": "Twisting injury to the right knee while playing football",
+          "evidence_quote": "Twisting injury to the right knee while playing football on 08/11/2026.",
+          "source": "mri_report",
+          "page": 1,
+          "confidence": 1.0
+        }
+      },
+      "findings": [
+        {
+          "value": "Complete tear of the anterior cruciate ligament in its mid-substance, with discontinuity of fibres and a lax, wavy residual stump.",
+          "evidence_quote": "Complete tear of the anterior cruciate ligament in its mid-substance, with discontinuity of fibres and a lax, wavy residual stump.",
+          "source": "mri_report",
+          "page": 1,
+          "confidence": 1.0
+        },
+        {
+          "value": "Oblique tear of the posterior horn of the medial meniscus extending to the inferior articular surface.",
+          "evidence_quote": "Oblique tear of the posterior horn of the medial meniscus extending to the inferior articular surface.",
+          "source": "mri_report",
+          "page": 1,
+          "confidence": 1.0
+        },
+        {
+          "value": "Complete tear of the anterior cruciate ligament, right knee.",
+          "evidence_quote": "Complete tear of the anterior cruciate ligament, right knee.",
+          "source": "mri_report",
+          "page": 2,
+          "confidence": 1.0
+        },
+        {
+          "value": "Oblique tear of the posterior horn of the medial meniscus, right knee.",
+          "evidence_quote": "Oblique tear of the posterior horn of the medial meniscus, right knee.",
+          "source": "mri_report",
+          "page": 2,
+          "confidence": 1.0
+        }
+      ],
+      "passes_agree": true,
+      "confidence": 1.0
+    },
+    {
+      "doc_id": "surgeon_estimate",
+      "kind": "surgeon_estimate",
+      "fields": {
+        "treating_doctor": {
+          "value": "Dr. Rohan Mehta",
+          "evidence_quote": "Dr. Rohan Mehta",
+          "source": "surgeon_estimate",
+          "confidence": 1.0
+        }
+      }
+    }
+  ]
+}
