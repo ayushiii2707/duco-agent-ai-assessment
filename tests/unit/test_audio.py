@@ -16,6 +16,7 @@ from duco.outputs.audio import (
     script_en,
     script_hi,
     spell_amounts,
+    spoken_sha256,
     write_briefing,
 )
 from duco.schemas import Severity, TraceEventType
@@ -254,6 +255,34 @@ def test_write_briefing_writes_scripts_and_audio(state, tmp_path):
     assert out.issues == [] and out.notes == []
     speech = [e for e in out.trace if e.reason.endswith("briefing audio")]
     assert [e.detail["source"] for e in speech] == ["edge-tts", "edge-tts"]
+
+
+def test_speech_failure_falls_back_to_the_committed_mp3(state, tmp_path):
+    def broken(text, voice):
+        raise ConnectionError("no network")
+
+    out = write_briefing(state, tmp_path, today=TODAY, synthesise=broken, offline=False)
+    audio_files = [a for a in out.artifacts if a.kind == "audio"]
+    assert len(audio_files) == 2
+    assert all("pre-rendered" in a.description for a in audio_files)
+    assert any("speech failed" in n for n in out.notes)
+
+
+def test_offline_uses_the_committed_mp3_without_calling_speech(state, tmp_path):
+    def never(text, voice):
+        raise AssertionError("speech must not be called offline")
+
+    out = write_briefing(state, tmp_path, today=TODAY, synthesise=never, offline=True)
+    assert sum(a.kind == "audio" for a in out.artifacts) == 2
+
+
+def test_committed_mp3s_match_the_case_script_and_fit_the_time(facts):
+    composed = compose(facts)
+    for language, result in composed.scripts.items():
+        meta = json.loads((audio.PRERENDERED / f"briefing_{language}.json").read_text("utf-8"))
+        data = (audio.PRERENDERED / f"briefing_{language}.mp3").read_bytes()
+        assert meta["sha256"] == spoken_sha256(result.briefing)
+        assert meta["seconds"] == mp3_seconds(data) <= audio.MAX_SECONDS
 
 
 def test_a_stale_mp3_is_not_played(state, tmp_path):
