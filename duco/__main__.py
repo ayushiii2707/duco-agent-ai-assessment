@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from duco import runs, scenarios
+from duco import __version__, runs, scenarios
 from duco.graph.build import MAX_ANSWERS, Run, approve_all
 from duco.insurers.faults import SCENARIOS
 from duco.outputs.breakdown import render_summary
@@ -14,6 +14,7 @@ from duco.outputs.breakdown import render_summary
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="duco", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"duco {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="run the agent on the case and print the summary")
     run.add_argument("--query", default="", help="what the user is asking for")
